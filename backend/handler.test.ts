@@ -275,4 +275,41 @@ describe("HTTP concert interface", () => {
     expect(result.statusCode).toBe(409);
     expect(result.headers?.["cache-control"]).toBe("no-store");
   });
+  it("emails feedback with optional details, skips honeypot spam and reports send failures", async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    const handler = createHandler(store(), send);
+    const ok = await handler(
+      event(
+        "POST",
+        "/api/feedback",
+        JSON.stringify({ message: "  More tuners please ", name: "", email: "" }),
+      ),
+    );
+    expect(ok.statusCode).toBe(202);
+    expect(send).toHaveBeenCalledWith({ message: "More tuners please" });
+    expect(
+      (
+        await handler(
+          event("POST", "/api/feedback", JSON.stringify({ message: "Hi", email: "not-an-email" })),
+        )
+      ).statusCode,
+    ).toBe(400);
+    expect(
+      (await handler(event("POST", "/api/feedback", JSON.stringify({ message: " " })))).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await handler(
+          event("POST", "/api/feedback", JSON.stringify({ message: "Buy now", website: "spam" })),
+        )
+      ).statusCode,
+    ).toBe(202);
+    expect(send).toHaveBeenCalledTimes(1);
+    send.mockRejectedValueOnce(new Error("SES down"));
+    const failed = await handler(event("POST", "/api/feedback", JSON.stringify({ message: "Hi" })));
+    expect(failed.statusCode).toBe(502);
+    expect(JSON.parse(failed.body ?? "{}").error).toBe(
+      "Your feedback could not be sent. Please try again.",
+    );
+  });
 });

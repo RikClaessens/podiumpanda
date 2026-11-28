@@ -3,9 +3,39 @@ import { App } from "aws-cdk-lib";
 import { Template, Match } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
 import { DomainCertificateStack } from "./domain";
+import { FeedbackIdentityStack } from "./feedback";
 import { PodiumPandaStack } from "./stack";
 
 describe("serverless deployment", () => {
+  it("verifies the feedback address in SES and lets only the backend send from it, throttled", () => {
+    const app = new App();
+    const env = { account: "123456789012", region: "eu-west-1" };
+    const identity = new FeedbackIdentityStack(app, "Feedback", { env });
+    const stack = new PodiumPandaStack(app, "Test", { stage: "dev", env });
+    Template.fromStack(identity).hasResourceProperties("AWS::SES::EmailIdentity", {
+      EmailIdentity: "hello@huskey.nl",
+    });
+    const template = Template.fromStack(stack);
+    template.hasResourceProperties("AWS::Lambda::Function", {
+      Environment: { Variables: Match.objectLike({ FEEDBACK_EMAIL: "hello@huskey.nl" }) },
+    });
+    template.hasResourceProperties("AWS::IAM::Policy", {
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Action: "ses:SendEmail",
+            Resource: "arn:aws:ses:eu-west-1:123456789012:identity/hello@huskey.nl",
+          }),
+        ]),
+      },
+    });
+    template.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "POST /api/feedback" });
+    template.hasResourceProperties("AWS::ApiGatewayV2::Stage", {
+      RouteSettings: Match.objectLike({
+        "POST /api/feedback": { ThrottlingBurstLimit: 3, ThrottlingRateLimit: 1 },
+      }),
+    });
+  });
   it("keeps S3 private, retains recoverable data and isolates uncached authenticated backend requests", () => {
     const app = new App();
     const stack = new PodiumPandaStack(app, "Test", {

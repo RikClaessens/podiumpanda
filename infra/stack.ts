@@ -17,6 +17,7 @@ import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import * as route53 from "aws-cdk-lib/aws-route53";
 import * as targets from "aws-cdk-lib/aws-route53-targets";
 import { productionDomain } from "./domain.ts";
+import { feedbackEmail } from "./feedback.ts";
 
 export class PodiumPandaStack extends Stack {
   constructor(
@@ -52,7 +53,11 @@ export class PodiumPandaStack extends Stack {
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
       timeout: Duration.seconds(20),
-      environment: { TABLE_NAME: table.tableName },
+      environment: {
+        TABLE_NAME: table.tableName,
+        FEEDBACK_EMAIL: feedbackEmail,
+        STAGE: props.stage,
+      },
       bundling: { minify: true, sourceMap: true, externalModules: [], forceDockerBundling: false },
       logGroup: new logs.LogGroup(this, "BackendLogs", {
         retention: logs.RetentionDays.ONE_MONTH,
@@ -60,6 +65,12 @@ export class PodiumPandaStack extends Stack {
       }),
     });
     table.grantReadWriteData(backend);
+    backend.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["ses:SendEmail"],
+        resources: [`arn:aws:ses:${this.region}:${this.account}:identity/${feedbackEmail}`],
+      }),
+    );
     const api = new apigateway.HttpApi(this, "Api");
     const creationRoutes = api.addRoutes({
       path: "/api/concerts",
@@ -71,6 +82,11 @@ export class PodiumPandaStack extends Stack {
       methods: [apigateway.HttpMethod.POST],
       integration: new HttpLambdaIntegration("CreateGroupIntegration", backend),
     });
+    const feedbackRoutes = api.addRoutes({
+      path: "/api/feedback",
+      methods: [apigateway.HttpMethod.POST],
+      integration: new HttpLambdaIntegration("FeedbackIntegration", backend),
+    });
     api.addRoutes({
       path: "/api/{proxy+}",
       methods: [apigateway.HttpMethod.ANY],
@@ -78,11 +94,12 @@ export class PodiumPandaStack extends Stack {
     });
     const apiStage = api.defaultStage?.node.defaultChild;
     if (apiStage instanceof apigateway.CfnStage) {
-      apiStage.node.addDependency(...creationRoutes, ...groupCreationRoutes);
+      apiStage.node.addDependency(...creationRoutes, ...groupCreationRoutes, ...feedbackRoutes);
       apiStage.defaultRouteSettings = { throttlingBurstLimit: 200, throttlingRateLimit: 100 };
       apiStage.routeSettings = {
         "POST /api/concerts": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 },
         "POST /api/groups": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 },
+        "POST /api/feedback": { ThrottlingBurstLimit: 3, ThrottlingRateLimit: 1 },
       };
     }
     const routeRewrite = new cloudfront.Function(this, "SpaRouting", {

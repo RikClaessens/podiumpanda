@@ -558,6 +558,26 @@ export const dutch = {
   "Payments are handled securely by Mollie.": "Betalingen worden veilig afgehandeld door Mollie.",
   "The coffee payment link is not set up yet.": "De betaallink voor koffie is nog niet ingesteld.",
   "Order up!": "Bestelling is klaar!",
+  "Give feedback": "Feedback geven",
+  "Have a tip on how the panda can help you better? He'd love to hear from you!":
+    "Heb je een tip hoe de panda je beter kan helpen? Hij hoort graag van je!",
+  "Your tip": "Jouw tip",
+  "I'd love it if the panda could…": "Ik zou het fijn vinden als de panda…",
+  "Name (optional)": "Naam (optioneel)",
+  "Email (optional)": "E-mail (optioneel)",
+  "Leave your email if you'd like the panda to write back.":
+    "Laat je e-mailadres achter als je wilt dat de panda terugschrijft.",
+  "Send to the panda": "Stuur naar de panda",
+  "Thank you, {name}! The panda is reading your note with a big smile.":
+    "Dankjewel, {name}! De panda leest je bericht met een grote glimlach.",
+  "Thank you! The panda is reading your note with a big smile.":
+    "Dankjewel! De panda leest je bericht met een grote glimlach.",
+  "Your message is on its way to the panda's inbox.":
+    "Je bericht is onderweg naar de inbox van de panda.",
+  "Send another tip": "Nog een tip sturen",
+  "Your feedback could not be sent. Please try again.":
+    "Je feedback kon niet worden verzonden. Probeer het opnieuw.",
+  "Feedback is not available right now.": "Feedback is op dit moment niet beschikbaar.",
   "Thank you!": "Dankjewel!",
   "The panda is buzzing.": "De panda zoemt van energie.",
   "Your coffee just arrived on the podium. The panda took one sip and is now conducting at double tempo.":

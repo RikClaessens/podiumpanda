@@ -7,6 +7,7 @@ import {
   type GroupIcon,
   type Snapshot,
 } from "../../shared/model";
+import type { Feedback } from "../../shared/feedback";
 
 export class ApiError extends Error {
   status: number;
@@ -113,4 +114,17 @@ export async function getHistory(id: string, key: string) {
       }),
     )
     .parse(await request(`/${id}/history`, key));
+}
+export async function sendFeedback(feedback: Feedback) {
+  const response = await fetch("/api/feedback", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(feedback),
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const data: unknown = await response.json().catch(() => null);
+    const result = z.object({ error: z.string() }).safeParse(data);
+    throw new ApiError(response.status, result.success ? result.data.error : "The request failed.");
+  }
 }

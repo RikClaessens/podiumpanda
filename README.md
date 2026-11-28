@@ -31,4 +31,6 @@ Start tones at a low volume and avoid prolonged or loud playback. The tuner requ
 
 PodiumPanda is available in English and Dutch, with light and dark themes. Group shortcuts and your preferences can be remembered in your browser. Clearing browser storage removes those shortcuts, not the shared groups or concerts.
 
+Have an idea? Tap the feedback bubble in the bottom-right corner to send the panda a tip, optionally with your name and email address.
+
 The Spotify icon is from [Simple Icons](https://simpleicons.org/) (CC0 1.0).

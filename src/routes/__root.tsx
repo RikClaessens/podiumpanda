@@ -7,6 +7,7 @@ import { ThemeToggle } from "../components/theme-toggle";
 import { FloatingPlayerProvider } from "../components/media-player";
 import { AppSwitcher } from "../components/app-switcher";
 import { BuyMeACoffee } from "../components/buy-me-a-coffee";
+import { FeedbackButton } from "../components/feedback";
 import { Button } from "../components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 import stylesheet from "../styles.css?url";
@@ -135,6 +136,7 @@ function RootContent() {
             <footer className="mx-auto flex max-w-7xl justify-center px-5 pt-8 pb-6">
               <BuyMeACoffee />
             </footer>
+            <FeedbackButton />
           </QueryClientProvider>
         </ThemeProvider>
         <Scripts />

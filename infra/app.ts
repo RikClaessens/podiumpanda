@@ -1,5 +1,6 @@
 import { App } from "aws-cdk-lib";
 import { DomainCertificateStack } from "./domain.ts";
+import { FeedbackIdentityStack } from "./feedback.ts";
 import { PodiumPandaStack } from "./stack.ts";
 
 const app = new App();
@@ -13,9 +14,13 @@ const domain =
         crossRegionReferences: true,
       })
     : undefined;
-new PodiumPandaStack(app, `PodiumPanda-${stage}`, {
+const feedback = new FeedbackIdentityStack(app, "PodiumPanda-Feedback", {
+  env: { account, region: "eu-west-1" },
+});
+const main = new PodiumPandaStack(app, `PodiumPanda-${stage}`, {
   stage,
   env: { account, region: "eu-west-1" },
   crossRegionReferences: stage === "prod",
   domain: domain && { hostedZoneId: domain.hostedZoneId, certificate: domain.certificate },
 });
+main.addStackDependency(feedback);

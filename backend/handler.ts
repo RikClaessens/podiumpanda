@@ -7,7 +7,9 @@ import {
   groupEditSchema,
   DomainError,
 } from "../shared/model.ts";
+import { feedbackSchema } from "../shared/feedback.ts";
 import { ConcertStore, HttpError } from "./store.ts";
+import { createSesFeedbackSender, type FeedbackSender } from "./feedback.ts";
 
 type Store = Pick<
   ConcertStore,
@@ -39,10 +41,27 @@ function bodyOf(event: APIGatewayProxyEventV2): unknown {
   }
 }
 
-export function createHandler(store: Store) {
+export function createHandler(store: Store, sendFeedback?: FeedbackSender) {
   return async (event: APIGatewayProxyEventV2): Promise<APIGatewayProxyStructuredResultV2> => {
     try {
       const method = event.requestContext.http.method;
+      if (event.rawPath === "/api/feedback") {
+        if (method !== "POST") return json(405, { error: "Method not allowed." });
+        if (!sendFeedback) throw new HttpError(503, "Feedback is not available right now.");
+        const feedback = feedbackSchema.parse(bodyOf(event));
+        if (!feedback.website) {
+          try {
+            await sendFeedback(feedback);
+          } catch (error) {
+            console.error("Feedback could not be sent", {
+              requestId: event.requestContext.requestId,
+              error: error instanceof Error ? error.name : "UnknownError",
+            });
+            throw new HttpError(502, "Your feedback could not be sent. Please try again.");
+          }
+        }
+        return json(202, { ok: true });
+      }
       if (method === "POST" && event.rawPath === "/api/groups") {
         return json(201, await store.createGroup(createGroupSchema.parse(bodyOf(event))));
       }
@@ -112,9 +131,12 @@ export function createHandler(store: Store) {
 }
 
 let store: ConcertStore | undefined;
+let sendFeedback: FeedbackSender | undefined;
 export async function handler(event: APIGatewayProxyEventV2) {
   const table = process.env.TABLE_NAME;
   if (!table) throw new Error("TABLE_NAME must be configured.");
   store ??= new ConcertStore(table);
-  return createHandler(store)(event);
+  const feedbackAddress = process.env.FEEDBACK_EMAIL;
+  if (feedbackAddress) sendFeedback ??= createSesFeedbackSender(feedbackAddress, process.env.STAGE);
+  return createHandler(store, sendFeedback)(event);
 }
