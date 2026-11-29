@@ -55,15 +55,15 @@ function HomeContent() {
               )}
             </p>
             <div className="flex flex-wrap gap-2 text-xs font-medium text-foreground">
-              <span className="flex items-center gap-2 rounded-full bg-yellow/25 px-3 py-2">
+              <span className="flex items-center gap-2 rounded-xl bg-yellow/25 px-3 py-2">
                 <ListMusic size={18} />
                 {t("Setlists")}
               </span>
-              <span className="flex items-center gap-2 rounded-full bg-coral/20 px-3 py-2">
+              <span className="flex items-center gap-2 rounded-xl bg-coral/20 px-3 py-2">
                 <Users size={18} />
                 {t("Players & parts")}
               </span>
-              <span className="flex items-center gap-2 rounded-full bg-lavender/20 px-3 py-2">
+              <span className="flex items-center gap-2 rounded-xl bg-lavender/20 px-3 py-2">
                 <LayoutDashboard size={18} />
                 {t("Floorplans")}
               </span>

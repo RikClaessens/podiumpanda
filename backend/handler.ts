@@ -22,6 +22,8 @@ type Store = Pick<
   | "readGroup"
   | "editGroup"
   | "createGroupConcert"
+  | "shareRunSheet"
+  | "readRunSheet"
 >;
 const json = (statusCode: number, body: unknown): APIGatewayProxyStructuredResultV2 => ({
   statusCode,
@@ -69,15 +71,22 @@ export function createHandler(store: Store, sendFeedback?: FeedbackSender) {
         return json(201, await store.create(createConcertSchema.parse(bodyOf(event))));
       }
       const groupMatch = /^\/api\/groups\/([^/]+)(?:\/(concerts))?$/.exec(event.rawPath);
-      const match = /^\/api\/concerts\/([^/]+)(?:\/(history|undo))?$/.exec(event.rawPath);
-      if (!match && !groupMatch) return json(404, { error: "Route not found." });
-      const id = z.uuid().parse((groupMatch ?? match)![1]);
+      const match = /^\/api\/concerts\/([^/]+)(?:\/(history|undo|run-sheet-share))?$/.exec(
+        event.rawPath,
+      );
+      const runSheetMatch = /^\/api\/run-sheets\/([^/]+)$/.exec(event.rawPath);
+      if (!match && !groupMatch && !runSheetMatch) return json(404, { error: "Route not found." });
+      const id = z.uuid().parse((groupMatch ?? match ?? runSheetMatch)![1]);
       const authorization = event.headers.authorization;
       if (!authorization?.startsWith("Bearer "))
         throw new HttpError(401, "A sharing key is required.");
       const token = authorization.slice(7);
       if (!/^[A-Za-z0-9_-]{43}$/.test(token))
         throw new HttpError(401, "The sharing key is malformed.");
+      if (runSheetMatch) {
+        if (method === "GET") return json(200, await store.readRunSheet(id, token));
+        return json(405, { error: "Method not allowed." });
+      }
       if (groupMatch) {
         if (method === "GET" && !groupMatch[2]) return json(200, await store.readGroup(id, token));
         if (method === "PATCH" && !groupMatch[2])
@@ -90,6 +99,8 @@ export function createHandler(store: Store, sendFeedback?: FeedbackSender) {
         return json(405, { error: "Method not allowed." });
       }
       if (!match) return json(404, { error: "Route not found." });
+      if (method === "POST" && match[2] === "run-sheet-share")
+        return json(200, await store.shareRunSheet(id, token));
       if (method === "GET" && match[2] === "history")
         return json(200, await store.history(id, token));
       if (method === "POST" && match[2] === "undo") {

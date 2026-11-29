@@ -6,6 +6,21 @@ const name = z.string().trim().min(1).max(160);
 const notes = z.string().max(2000);
 const reference = id.nullable();
 
+export const runSheetItemSchema = z.object({
+  kind: z.literal("runSheetItem"),
+  id,
+  title: name,
+  section: z.boolean(),
+  order: z.number().int().min(0),
+  time: z.union([z.literal(""), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)]),
+  durationMinutes: z.number().int().min(0).max(1440).nullable(),
+  notes,
+  location: z.string().max(160),
+  responsible: z.string().max(160),
+  url: z.union([z.literal(""), z.url({ protocol: /^https?$/ }).max(2048)]),
+  entryId: reference,
+});
+
 export const entitySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("player"), id, name, instrument: z.string().max(160).optional() }),
   z.object({
@@ -29,6 +44,7 @@ export const entitySchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("assignment"), id, playerId: id, partId: id }),
   z.object({ kind: z.literal("floorplan"), id, name }),
+  runSheetItemSchema,
   z.object({
     kind: z.literal("object"),
     id,
@@ -66,6 +82,12 @@ export const snapshotSchema = z.object({
   groupPlayerIds: z.array(id).optional(),
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;
+export const runSheetViewSchema = z.object({
+  title: name,
+  date: concertSchema.shape.date,
+  items: z.array(runSheetItemSchema.extend({ pieceTitle: z.string().nullable() })),
+});
+export type RunSheetView = z.infer<typeof runSheetViewSchema>;
 
 export const createConcertSchema = z.object({
   title: name,
@@ -157,6 +179,16 @@ export const commandSchema = z.discriminatedUnion("type", [
     expectedRevision: z.number().int().nonnegative(),
     entryIds: z.array(id),
   }),
+  z.object({
+    type: z.literal("reorderRunSheet"),
+    expectedRevision: z.number().int().nonnegative(),
+    itemIds: z.array(id),
+  }),
+  z.object({
+    type: z.literal("replaceRunSheet"),
+    expectedRevision: z.number().int().nonnegative(),
+    items: z.array(runSheetItemSchema).max(80),
+  }),
 ]);
 export type Command = z.infer<typeof commandSchema>;
 export type Edit = Command extends infer C
@@ -173,6 +205,12 @@ export function ofKind<K extends Entity["kind"]>(snapshot: Snapshot, kind: K): O
 
 export function orderedEntries(snapshot: Snapshot) {
   return ofKind(snapshot, "entry").sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+}
+
+export function orderedRunSheetItems(snapshot: Snapshot) {
+  return ofKind(snapshot, "runSheetItem").sort(
+    (a, b) => a.order - b.order || a.id.localeCompare(b.id),
+  );
 }
 
 export function applyCommand(snapshot: Snapshot, command: Command): Snapshot {
@@ -216,6 +254,9 @@ export function applyCommand(snapshot: Snapshot, command: Command): Snapshot {
         if (entity.kind === "entry" && entity.floorplanId && removed.has(entity.floorplanId)) {
           return { ...entity, floorplanId: null };
         }
+        if (entity.kind === "runSheetItem" && entity.entryId && removed.has(entity.entryId)) {
+          return { ...entity, entryId: null };
+        }
         if (entity.kind === "object") {
           return {
             ...entity,
@@ -231,7 +272,7 @@ export function applyCommand(snapshot: Snapshot, command: Command): Snapshot {
   } else if (command.type === "concert") {
     const { type: _, expectedRevision: __, ...changes } = command;
     concert = { ...concert, ...changes };
-  } else {
+  } else if (command.type === "reorder") {
     const entries = ofKind(snapshot, "entry");
     if (
       new Set(command.entryIds).size !== entries.length ||
@@ -243,6 +284,36 @@ export function applyCommand(snapshot: Snapshot, command: Command): Snapshot {
     entities = entities.map((entity) =>
       entity.kind === "entry" ? { ...entity, order: command.entryIds.indexOf(entity.id) } : entity,
     );
+  } else if (command.type === "reorderRunSheet") {
+    const items = ofKind(snapshot, "runSheetItem");
+    if (
+      new Set(command.itemIds).size !== items.length ||
+      command.itemIds.length !== items.length ||
+      items.some((item) => !command.itemIds.includes(item.id))
+    ) {
+      throw new DomainError("Reordering must include every run sheet item exactly once.");
+    }
+    const orders = [...items]
+      .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
+      .map((item) => item.order);
+    const uniqueOrders =
+      new Set(orders).size === orders.length ? orders : orders.map((_, index) => index);
+    entities = entities.map((entity) =>
+      entity.kind === "runSheetItem"
+        ? { ...entity, order: uniqueOrders[command.itemIds.indexOf(entity.id)] }
+        : entity,
+    );
+  } else {
+    const otherIds = new Set(
+      entities.filter((entity) => entity.kind !== "runSheetItem").map((entity) => entity.id),
+    );
+    if (
+      new Set(command.items.map((item) => item.id)).size !== command.items.length ||
+      command.items.some((item) => otherIds.has(item.id))
+    ) {
+      throw new DomainError("Run sheet item identifiers must be unique.");
+    }
+    entities = [...entities.filter((entity) => entity.kind !== "runSheetItem"), ...command.items];
   }
   validateRelationships({ concert, entities });
   return {
@@ -264,6 +335,7 @@ function validateRelationships(snapshot: Snapshot) {
   for (const entity of snapshot.entities) {
     if (entity.kind === "part") requireKind(entity.entryId, "entry");
     if (entity.kind === "entry") requireKind(entity.floorplanId, "floorplan");
+    if (entity.kind === "runSheetItem") requireKind(entity.entryId, "entry");
     if (entity.kind === "assignment" || entity.kind === "preference") {
       requireKind(entity.playerId, "player");
       requireKind(entity.partId, "part");

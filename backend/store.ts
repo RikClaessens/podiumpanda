@@ -1,10 +1,11 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient,
   GetCommand,
   QueryCommand,
   TransactWriteCommand,
+  UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
 import {
@@ -12,6 +13,8 @@ import {
   concertSchema,
   entitySchema,
   groupSchema,
+  ofKind,
+  orderedRunSheetItems,
   DomainError,
   type Command,
   type Group,
@@ -332,6 +335,68 @@ export class ConcertStore {
     throw new HttpError(409, "The concert is being edited. Please try again.");
   }
 
+  async shareRunSheet(id: string, token: string) {
+    await this.metadata(id, token);
+    const key = createHmac("sha256", token).update(`run-sheet:${id}`).digest("base64url");
+    await this.db.send(
+      new UpdateCommand({
+        TableName: this.table,
+        Key: { PK: `CONCERT#${id}`, SK: "META" },
+        UpdateExpression: "SET runSheetTokenHash = :hash",
+        ConditionExpression: "tokenHash = :editorHash",
+        ExpressionAttributeValues: { ":hash": tokenHash(key), ":editorHash": tokenHash(token) },
+      }),
+    );
+    return { key };
+  }
+
+  async readRunSheet(id: string, token: string) {
+    const metadata = async () => {
+      const result = await this.db.send(
+        new GetCommand({
+          TableName: this.table,
+          Key: { PK: `CONCERT#${id}`, SK: "META" },
+          ConsistentRead: true,
+        }),
+      );
+      const hash = result.Item?.runSheetTokenHash;
+      if (typeof hash !== "string" || !validToken(token, hash))
+        throw new HttpError(404, "Run sheet not found or the sharing key is invalid.");
+      return concertSchema.parse(result.Item);
+    };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const concert = await metadata();
+      const entities: Snapshot["entities"] = [];
+      let cursor: Record<string, unknown> | undefined;
+      do {
+        const result = await this.db.send(
+          new QueryCommand({
+            TableName: this.table,
+            KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
+            ExpressionAttributeValues: { ":pk": `CONCERT#${id}`, ":prefix": "DOC#" },
+            ConsistentRead: true,
+            ExclusiveStartKey: cursor,
+          }),
+        );
+        entities.push(...(result.Items ?? []).map((item) => entitySchema.parse(item)));
+        cursor = result.LastEvaluatedKey;
+      } while (cursor);
+      if ((await metadata()).revision === concert.revision) {
+        const snapshot = { concert, entities };
+        const pieces = new Map(ofKind(snapshot, "entry").map((entry) => [entry.id, entry.title]));
+        return {
+          title: concert.title,
+          date: concert.date,
+          items: orderedRunSheetItems(snapshot).map((item) => ({
+            ...item,
+            pieceTitle: item.entryId ? (pieces.get(item.entryId) ?? null) : null,
+          })),
+        };
+      }
+    }
+    throw new HttpError(409, "The concert is being edited. Please try again.");
+  }
+
   async edit(id: string, token: string, command: Command) {
     const before = await this.read(id, token);
     const after = applyCommand(before, command);
@@ -342,7 +407,11 @@ export class ConcertStore {
           ? "Deleted item and dependent references"
           : command.type === "reorder"
             ? "Reordered setlist"
-            : "Updated concert details";
+            : command.type === "reorderRunSheet"
+              ? "Reordered run sheet"
+              : command.type === "replaceRunSheet"
+                ? "Replaced run sheet"
+                : "Updated concert details";
     await this.persist(before, after, description);
     return after;
   }

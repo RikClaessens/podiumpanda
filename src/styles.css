@@ -83,6 +83,25 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
 }
+@media print {
+  body:has(.run-sheet-print) > header,
+  body:has(.run-sheet-print) > footer,
+  body:has(.run-sheet-print) > [data-radix-portal],
+  body:has(.run-sheet-print) .feedback-trigger {
+    display: none !important;
+  }
+  .run-sheet-print article {
+    break-inside: avoid;
+  }
+  .run-sheet-print {
+    --foreground: #000;
+    --muted-foreground: #444;
+    --primary: #333;
+    --card: #fff;
+    --border: #bbb;
+    color: #000;
+  }
+}
 h1,
 h2,
 h3,
@@ -699,6 +718,15 @@ label {
   .app-icon-theater path:nth-child(4) {
     transform-origin: 22px 2px;
   }
+  /* The third and fourth ClipboardList children are the two list lines. */
+  .app-icon-run-sheet path:nth-child(3),
+  .app-icon-run-sheet path:nth-child(4) {
+    stroke-dasharray: 4;
+    animation: app-run-sheet-line 3.2s ease-in-out infinite;
+  }
+  .app-icon-run-sheet path:nth-child(4) {
+    animation-delay: 0.4s;
+  }
   .app-icon-tick {
     animation: app-tick 2s ease-in-out infinite;
   }
@@ -719,6 +747,8 @@ label {
   .app-card:hover .app-icon-down,
   .app-card:hover .app-icon-theater path:nth-child(3),
   .app-card:hover .app-icon-theater path:nth-child(4),
+  .app-card:hover .app-icon-run-sheet path:nth-child(3),
+  .app-card:hover .app-icon-run-sheet path:nth-child(4),
   .app-card:hover .app-icon-wheel {
     animation-duration: 1s;
   }
@@ -765,6 +795,19 @@ label {
   }
   50% {
     transform: scaleX(0.6);
+  }
+}
+@keyframes app-run-sheet-line {
+  0%,
+  15%,
+  100% {
+    stroke-dashoffset: 4;
+    opacity: 0.4;
+  }
+  40%,
+  75% {
+    stroke-dashoffset: 0;
+    opacity: 1;
   }
 }
 @keyframes app-pendulum {

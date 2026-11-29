@@ -45,10 +45,45 @@ function store() {
     readGroup: vi.fn(),
     editGroup: vi.fn(),
     createGroupConcert: vi.fn(),
+    shareRunSheet: vi.fn(),
+    readRunSheet: vi.fn(),
   };
 }
 
 describe("HTTP concert interface", () => {
+  it("only exposes GET on the read-only run sheet route", async () => {
+    const db = store();
+    db.readRunSheet.mockResolvedValue({ title: "Concert", date: "", items: [] });
+    const handler = createHandler(db);
+    const id = randomUUID();
+    const key = "a".repeat(43);
+    expect((await handler(event("GET", `/api/run-sheets/${id}`, undefined, key))).statusCode).toBe(
+      200,
+    );
+    expect(db.readRunSheet).toHaveBeenCalledWith(id, key);
+    expect((await handler(event("PATCH", `/api/run-sheets/${id}`, "{}", key))).statusCode).toBe(
+      405,
+    );
+    expect((await handler(event("GET", `/api/run-sheets/${id}`))).statusCode).toBe(401);
+    expect(db.edit).not.toHaveBeenCalled();
+  });
+  it("only creates a run sheet link through the authenticated concert route", async () => {
+    const db = store();
+    db.shareRunSheet.mockResolvedValue({ key: "b".repeat(43) });
+    const handler = createHandler(db);
+    const id = randomUUID();
+    expect((await handler(event("POST", `/api/concerts/${id}/run-sheet-share`))).statusCode).toBe(
+      401,
+    );
+    expect(
+      (
+        await handler(
+          event("POST", `/api/concerts/${id}/run-sheet-share`, undefined, "a".repeat(43)),
+        )
+      ).statusCode,
+    ).toBe(200);
+    expect(db.shareRunSheet).toHaveBeenCalledWith(id, "a".repeat(43));
+  });
   it("accepts a combined group details edit and rejects invalid icon choices", async () => {
     const db = store();
     db.editGroup.mockResolvedValue({});

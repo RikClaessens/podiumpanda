@@ -64,9 +64,11 @@ export default function Floorplans({
   onEdit,
   onPlanChange,
   selectedPlanId,
+  borderless = false,
 }: EditorProps & {
   onPlanChange?: (id: string | null) => void;
   selectedPlanId?: string | null;
+  borderless?: boolean;
 }) {
   const { t } = useLanguage();
   const { resolvedTheme } = useTheme();
@@ -154,7 +156,7 @@ export default function Floorplans({
   }
   return (
     <section className="space-y-4">
-      <div className="panel flex flex-wrap items-end gap-3">
+      <div className={`${borderless ? "" : "panel"} flex flex-wrap items-end gap-3`}>
         <div className="field min-w-0 max-w-full">
           <label htmlFor="floorplan-choice">{t("Floorplan")}</label>
           <Picker
@@ -281,7 +283,7 @@ export default function Floorplans({
         )}
       </div>
       <div className={editing ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]" : "grid gap-4"}>
-        <div className="panel min-w-0 space-y-4">
+        <div className={`${borderless ? "" : "panel"} min-w-0 space-y-4`}>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="section-title mr-auto min-w-0 max-w-full break-words">
               {plan?.name ?? t("Create a floorplan to begin")}
@@ -370,7 +372,10 @@ export default function Floorplans({
             </Button>
             <span className="text-xs text-muted-foreground">{Math.round(view.zoom * 100)}%</span>
           </div>
-          <div ref={wrapper} className="overflow-hidden rounded-lg border bg-card">
+          <div
+            ref={wrapper}
+            className={`overflow-hidden rounded-lg bg-card ${borderless ? "" : "border"}`}
+          >
             <Stage
               ref={stage}
               width={width}
@@ -476,7 +481,7 @@ export default function Floorplans({
           </div>
         </div>
         {editing && (
-          <aside className="panel min-w-0 space-y-4">
+          <aside className={`${borderless ? "" : "panel"} min-w-0 space-y-4`}>
             <h3 className="font-semibold">{t("Object details")}</h3>
             {selected ? (
               <ObjectProperties

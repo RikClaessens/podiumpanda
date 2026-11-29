@@ -13,6 +13,71 @@ export function resolveLanguage(saved: string | null, languages: readonly string
 }
 
 export const dutch = {
+  "Run sheet": "Draaiboek",
+  Now: "Nu",
+  "Current time: {time}": "Huidige tijd: {time}",
+  "Run sheet item": "Draaiboekonderdeel",
+  "Plan the day and share a read-only timeline.":
+    "Plan de dag en deel een tijdlijn om te bekijken.",
+  "Plan the day with a flexible timeline.": "Plan de dag met een flexibele tijdlijn.",
+  "My run sheet": "Mijn draaiboek",
+  "Run sheet item identifiers must be unique.":
+    "Draaiboekonderdelen moeten unieke identificaties hebben.",
+  "Replaced run sheet": "Draaiboek vervangen",
+  "The saved run sheet draft is unreadable.": "Het opgeslagen draaiboek is onleesbaar.",
+  "Could not read the saved run sheet.": "Het opgeslagen draaiboek kon niet worden gelezen.",
+  "Could not save the run sheet.": "Het draaiboek kon niet worden opgeslagen.",
+  "Could not load the run sheet.": "Het draaiboek kon niet worden geladen.",
+  "Your run sheet draft is saved on this device as you edit.":
+    "Je draaiboek wordt tijdens het bewerken op dit apparaat opgeslagen.",
+  "Concert run sheets": "Concertdraaiboeken",
+  "Load a concert run sheet or save this draft to a concert.":
+    "Laad een concertdraaiboek of sla dit ontwerp op bij een concert.",
+  "Open a group on this device to use its concert run sheets.":
+    "Open een groep op dit apparaat om de concertdraaiboeken te gebruiken.",
+  "Loading replaces this device's draft, including any unsaved form.":
+    "Laden vervangt het ontwerp op dit apparaat, inclusief een eventueel niet-opgeslagen formulier.",
+  "Saving replaces the concert's run sheet with this saved draft.":
+    "Opslaan vervangt het concertdraaiboek door dit opgeslagen ontwerp.",
+  "Piece links not present in the destination concert will be removed.":
+    "Verwijzingen naar stukken die niet in het doelconcert staan worden verwijderd.",
+  "Confirm load": "Laden bevestigen",
+  "Confirm replacement": "Vervangen bevestigen",
+  "Load run sheet": "Draaiboek laden",
+  "Save run sheet to concert": "Draaiboek opslaan bij concert",
+  "Run sheet loaded from {concert}.": "Draaiboek geladen uit {concert}.",
+  "Run sheet saved to {concert}.": "Draaiboek opgeslagen bij {concert}.",
+  "{count} piece links were removed because they do not exist in this concert.":
+    "{count} verwijzingen naar stukken zijn verwijderd omdat ze niet in dit concert staan.",
+  "A run sheet can contain at most 80 items when saving to a concert.":
+    "Een draaiboek kan maximaal 80 onderdelen bevatten bij het opslaan bij een concert.",
+  "Share read-only": "Deel kijklink",
+  "Read-only link copied.": "Kijklink gekopieerd.",
+  "Copy this read-only link:": "Kopieer deze kijklink:",
+  "Could not share the run sheet.": "Het draaiboek kon niet worden gedeeld.",
+  "Edit run sheet": "Draaiboek bewerken",
+  "Add item": "Onderdeel toevoegen",
+  "Add section": "Sectie toevoegen",
+  "No run sheet items yet.": "Er staan nog geen onderdelen in het draaiboek.",
+  Section: "Sectie",
+  "Section details": "Sectiegegevens",
+  "Item details": "Onderdeelgegevens",
+  Time: "Tijd",
+  Location: "Locatie",
+  Responsible: "Verantwoordelijke",
+  Link: "Link",
+  "Setlist piece": "Stuk uit de setlist",
+  "Open link": "Link openen",
+  "{minutes} min": "{minutes} min",
+  "Read-only view": "Alleen bekijken",
+  Print: "Afdrukken",
+  "This run sheet link is incomplete or invalid.": "Deze draaiboeklink is onvolledig of ongeldig.",
+  "Loading run sheet…": "Draaiboek laden…",
+  "Run sheet not found or the sharing key is invalid.":
+    "Draaiboek niet gevonden of de deelsleutel is ongeldig.",
+  "Reordered run sheet": "Draaiboekvolgorde gewijzigd",
+  "Reordering must include every run sheet item exactly once.":
+    "Bij het wijzigen van de volgorde moet elk draaiboekonderdeel precies één keer voorkomen.",
   "Your language choice could not be saved on this device.":
     "Je taalkeuze kon niet op dit apparaat worden opgeslagen.",
   "Done editing": "Klaar met bewerken",
@@ -690,6 +755,7 @@ export function translateDynamic(locale: Locale, message: string) {
     object: "Object",
     preference: "Preference",
     assignment: "Assignment",
+    runSheetItem: "Run sheet item",
   };
   if (references)
     return translate(locale, "The referenced {kind} does not exist.", {

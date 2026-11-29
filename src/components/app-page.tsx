@@ -9,10 +9,12 @@ type AppPath = (typeof apps)[number]["to"];
 export function AppPage({
   app: path,
   listening = false,
+  wide = false,
   children,
 }: {
   app: AppPath;
   listening?: boolean;
+  wide?: boolean;
   children: ReactNode;
 }) {
   const { t } = useLanguage();
@@ -28,7 +30,9 @@ export function AppPage({
           </>
         )}
       </div>
-      <main className="page-enter mx-auto max-w-3xl px-4 py-3 sm:px-6 sm:py-8">
+      <main
+        className={`page-enter mx-auto ${wide ? "max-w-7xl" : "max-w-3xl"} px-4 py-3 sm:px-6 sm:py-8`}
+      >
         <section className="space-y-3 sm:space-y-8">
           <header className="relative min-h-10 pr-28 sm:min-h-12">
             <div

@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   groupSnapshotSchema,
   snapshotSchema,
+  runSheetViewSchema,
   type Edit,
   type GroupEdit,
   type GroupIcon,
@@ -22,8 +23,9 @@ async function request(
   key: string | null,
   method = "GET",
   body?: unknown,
+  base = "/api/concerts",
 ): Promise<unknown> {
-  const response = await fetch(`/api/concerts${path}`, {
+  const response = await fetch(`${base}${path}`, {
     method,
     headers: {
       ...(key ? { authorization: `Bearer ${key}` } : {}),
@@ -90,6 +92,14 @@ export async function createConcert(title: string, date: string, floorplanName =
 }
 export async function getConcert(id: string, key: string) {
   return snapshotSchema.parse(await request(`/${id}`, key));
+}
+export async function shareRunSheet(id: string, key: string) {
+  return z.object({ key: z.string() }).parse(await request(`/${id}/run-sheet-share`, key, "POST"));
+}
+export async function getRunSheet(id: string, key: string) {
+  return runSheetViewSchema.parse(
+    await request(`/${id}`, key, "GET", undefined, "/api/run-sheets"),
+  );
 }
 export async function editConcert(id: string, key: string, snapshot: Snapshot, edit: Edit) {
   return snapshotSchema.parse(

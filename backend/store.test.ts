@@ -9,6 +9,54 @@ import { applyCommand, groupEditSchema } from "../shared/model";
 afterEach(() => vi.restoreAllMocks());
 
 describe("DynamoDB concert storage", () => {
+  it("issues a scoped read-only key and returns only the run sheet and linked titles", async () => {
+    const snapshot = fixture();
+    const entry = snapshot.entities.find((entity) => entity.kind === "entry")!;
+    const item = {
+      kind: "runSheetItem" as const,
+      id: randomUUID(),
+      title: "Play",
+      section: false,
+      order: 0,
+      time: "20:00",
+      durationMinutes: 5,
+      notes: "",
+      location: "",
+      responsible: "",
+      url: "",
+      entryId: entry.id,
+    };
+    const editorKey = "a".repeat(43);
+    const metadata = { ...snapshot.concert, tokenHash: tokenHash(editorKey) };
+    const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: "eu-west-1" }));
+    const responses: unknown[] = [{ Item: metadata }, {}];
+    vi.spyOn(client, "send").mockImplementation(() => Promise.resolve(responses.shift()));
+    const store = new ConcertStore("Concerts", client);
+    const { key } = await store.shareRunSheet(snapshot.concert.id, editorKey);
+    expect(key).not.toBe(editorKey);
+    const sharedMetadata = { ...metadata, runSheetTokenHash: tokenHash(key) };
+    responses.push(
+      { Item: sharedMetadata },
+      { Items: [...snapshot.entities, item] },
+      { Item: sharedMetadata },
+    );
+    const result = await store.readRunSheet(snapshot.concert.id, key);
+    expect(result).toEqual({
+      title: snapshot.concert.title,
+      date: snapshot.concert.date,
+      items: [{ ...item, pieceTitle: entry.kind === "entry" ? entry.title : null }],
+    });
+    responses.push({ Item: sharedMetadata });
+    await expect(store.read(snapshot.concert.id, key)).rejects.toMatchObject({ status: 404 });
+    responses.push({ Item: sharedMetadata });
+    await expect(store.shareRunSheet(snapshot.concert.id, key)).rejects.toMatchObject({
+      status: 404,
+    });
+    responses.push({ Item: sharedMetadata });
+    await expect(store.readRunSheet(snapshot.concert.id, editorKey)).rejects.toMatchObject({
+      status: 404,
+    });
+  });
   it("updates group name and icon together with one revision check", async () => {
     const id = randomUUID();
     const metadata = {

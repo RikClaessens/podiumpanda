@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTheme } from "next-themes";
-import { ExternalLink, PictureInPicture2, Play, X, Youtube } from "lucide-react";
+import { ExternalLink, PictureInPicture2, Play, TvMinimalPlay, X } from "lucide-react";
 import { mediaEmbed, mediaProvider, type MediaEmbed } from "../../shared/media";
 import { useLanguage } from "../lib/language";
 import { Button } from "./ui/button";
@@ -232,7 +232,7 @@ export function MediaPlayer({ id, url }: { id: string; url: string }) {
         <Button type="button" size="sm" variant="outline" asChild>
           <a href={url} target="_blank" rel="noopener noreferrer">
             {provider === "YouTube" ? (
-              <Youtube size={14} aria-hidden="true" />
+              <TvMinimalPlay size={14} aria-hidden="true" />
             ) : provider === "Spotify" ? (
               <img src="/spotify.svg" width={14} height={14} alt="" className="dark:invert" />
             ) : (

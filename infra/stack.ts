@@ -49,7 +49,7 @@ export class PodiumPandaStack extends Stack {
     const backend = new NodejsFunction(this, "Backend", {
       entry: resolve("backend/handler.ts"),
       handler: "handler",
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       architecture: lambda.Architecture.ARM_64,
       memorySize: 256,
       timeout: Duration.seconds(20),

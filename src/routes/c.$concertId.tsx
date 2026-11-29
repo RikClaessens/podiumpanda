@@ -14,9 +14,11 @@ import { Picker } from "../components/picker";
 import { PandaLoading } from "../components/panda-loading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { Allocation, ConcertSettings, Players, Preferences, Setlist } from "../components/editors";
+import { RunSheetEditor } from "../components/run-sheet";
 const Floorplans = lazy(() => import("../components/floorplans"));
 const concertTabSchema = z.enum([
   "setlist",
+  "run-sheet",
   "players",
   "preferences",
   "assignments",
@@ -323,6 +325,7 @@ function ConcertEditor({ concertId }: { concertId: string }) {
           className="mb-5 flex max-w-full justify-start overflow-x-auto overscroll-x-contain"
         >
           <TabsTrigger value="setlist">{t("Setlist")}</TabsTrigger>
+          <TabsTrigger value="run-sheet">{t("Run sheet")}</TabsTrigger>
           <TabsTrigger value="players">{t("Players")}</TabsTrigger>
           <TabsTrigger value="preferences">{t("Preferences")}</TabsTrigger>
           <TabsTrigger value="assignments">{t("Assignments")}</TabsTrigger>
@@ -332,6 +335,9 @@ function ConcertEditor({ concertId }: { concertId: string }) {
         </TabsList>
         <TabsContent value="setlist">
           <Setlist {...props} selectedPlayer={selectedPlayer} />
+        </TabsContent>
+        <TabsContent value="run-sheet">
+          <RunSheetEditor {...props} editorKey={key} />
         </TabsContent>
         <TabsContent value="players">
           <Players {...props} />

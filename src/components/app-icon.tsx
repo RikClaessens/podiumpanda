@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Theater } from "lucide-react";
+import { ClipboardList, Theater } from "lucide-react";
 import type { apps } from "../lib/apps";
 
 type AppPath = (typeof apps)[number]["to"];
@@ -64,6 +64,13 @@ const animatedIcons: Record<AppPath, ReactNode> = {
   ),
   "/apps/stage-planner": (
     <Theater className="app-icon-theater h-full w-full" strokeWidth={1.125} aria-hidden="true" />
+  ),
+  "/apps/run-sheet": (
+    <ClipboardList
+      className="app-icon-run-sheet h-full w-full"
+      strokeWidth={1.125}
+      aria-hidden="true"
+    />
   ),
   "/apps/wheel-of-fortune": (
     <svg {...svgProps}>

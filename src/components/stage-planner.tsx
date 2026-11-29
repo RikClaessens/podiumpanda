@@ -178,7 +178,7 @@ export function StagePlanner() {
   }
 
   return (
-    <AppPage app="/apps/stage-planner">
+    <AppPage app="/apps/stage-planner" wide>
       <div className="space-y-4">
         {(error || savedGroupData.error) && (
           <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
@@ -200,9 +200,10 @@ export function StagePlanner() {
             onEdit={onLocalEdit}
             onPlanChange={setSelectedFloorplan}
             selectedPlanId={selectedFloorplan}
+            borderless
           />
         </Suspense>
-        <section className="panel space-y-4">
+        <section className="space-y-4">
           <div>
             <h2 className="section-title">{t("Concert floorplans")}</h2>
             <p className="text-sm text-muted-foreground">

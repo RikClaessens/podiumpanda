@@ -6,6 +6,7 @@ type AppDefinition = {
     | "/apps/transposition"
     | "/apps/click-track"
     | "/apps/stage-planner"
+    | "/apps/run-sheet"
     | "/apps/wheel-of-fortune";
   name: string;
 };
@@ -34,6 +35,10 @@ export const apps = [
   {
     to: "/apps/stage-planner",
     name: "Stage planner",
+  },
+  {
+    to: "/apps/run-sheet",
+    name: "Run sheet",
   },
   {
     to: "/apps/wheel-of-fortune",

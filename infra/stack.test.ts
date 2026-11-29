@@ -17,6 +17,7 @@ describe("serverless deployment", () => {
     });
     const template = Template.fromStack(stack);
     template.hasResourceProperties("AWS::Lambda::Function", {
+      Runtime: "nodejs26.x",
       Environment: { Variables: Match.objectLike({ FEEDBACK_EMAIL: "hello@huskey.nl" }) },
     });
     template.hasResourceProperties("AWS::IAM::Policy", {

@@ -11,11 +11,16 @@ Create a group, add your players and organize multiple concerts in one place. Sh
 - **Setlists:** plan the music for each concert, including parts and links to recordings.
 - **Preferences and assignments:** collect players' preferences and decide who plays each part.
 - **Stage plans:** arrange chairs, stands and instruments on editable floorplans, and export them as images.
+- **Run sheets:** plan a concert with flexible sections, timing and practical details; share a separate read-only, mobile-friendly and printable view.
+- **Live time marker:** on the concert date, the run sheet shows the current local time among its scheduled entries.
 - **Stage planner:** design and save a floorplan on this device, then copy it into a concert in a locally opened group.
+- **Run sheet app:** edit a draft on this device, load a concert run sheet, or replace a concert run sheet with the saved draft.
 - **Concert guests:** add players for a single concert without changing the group roster.
 - **Music player:** listen to supported YouTube and Spotify links in the app, or open other links externally.
 
 Changes are shared with the group, and the latest shared edit can be undone. Anyone with the group link can view and edit its contents, so share it carefully; links cannot currently be revoked or rotated.
+
+Run sheet links grant read-only access to that concert's run sheet, including any details and linked piece titles it contains. Anyone with the link can share it further; read-only links cannot currently be revoked or rotated.
 
 ## Tools for musicians
 
@@ -34,3 +39,12 @@ PodiumPanda is available in English and Dutch, with light and dark themes. Group
 Have an idea? Tap the feedback bubble in the bottom-right corner to send the panda a tip, optionally with your name and email address.
 
 The Spotify icon is from [Simple Icons](https://simpleicons.org/) (CC0 1.0).
+
+## Development
+
+Use Node.js 26 (see `.nvmrc`) and the pnpm version specified in `package.json`. Run
+`pnpm install --frozen-lockfile`, then `pnpm dev` to start the app. Run `pnpm build` and
+`pnpm check` to verify changes.
+
+TypeScript 7 uses a native compiler; VS Code users can enable its language support with the
+[TypeScript 7 extension](https://marketplace.visualstudio.com/items?itemName=TypeScriptTeam.native-preview).
