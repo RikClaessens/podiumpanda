@@ -18,6 +18,8 @@ import { AppPage } from "./app-page";
 import { Picker } from "./picker";
 import { Button } from "./ui/button";
 
+const SILENCE_HOLD_MS = 3000;
+
 export function Tuner() {
   const { t } = useLanguage();
   const [initial] = useState(() => {
@@ -148,15 +150,22 @@ export function Tuner() {
       const sampleRate = context.sampleRate;
       const samples = new Float32Array(analyser.fftSize);
       let previousNote = "";
+      let lastHeard: number | null = null;
       const timer = window.setInterval(() => {
         analyser.getFloatTimeDomainData(samples);
         const detected = detectPitch(samples, sampleRate);
-        setFrequency(detected);
         if (detected === null) {
-          previousNote = "";
-          setHistory([]);
+          // Keep the last reading and graph visible for a while before clearing.
+          if (lastHeard !== null && Date.now() - lastHeard >= SILENCE_HOLD_MS) {
+            lastHeard = null;
+            previousNote = "";
+            setFrequency(null);
+            setHistory([]);
+          }
           return;
         }
+        lastHeard = Date.now();
+        setFrequency(detected);
         const reading = pitchReading(detected, "concert", referenceRef.current);
         const note = `${reading.note}${reading.octave}`;
         const sameNote = note === previousNote;
