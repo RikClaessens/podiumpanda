@@ -39,8 +39,10 @@ export function RunSheetTimeline({ view }: { view: RunSheetView }) {
   }, []);
   const position = currentTimePosition(view.date, view.items, now);
   const clock = currentTimeLabel(now);
-  const marker = (
-    <div className="flex items-center gap-2 px-3 py-1 text-xs font-semibold text-coral-foreground print:hidden">
+  const marker = (spaced = false) => (
+    <div
+      className={`flex items-center gap-2 px-3 py-1 text-xs font-semibold text-coral-foreground print:hidden ${spaced ? "mt-4" : ""}`}
+    >
       <span className="sr-only">{t("Current time: {time}", { time: clock })}</span>
       <span className="shrink-0" aria-hidden="true">
         {t("Now")} · {clock}
@@ -50,15 +52,17 @@ export function RunSheetTimeline({ view }: { view: RunSheetView }) {
   );
   return (
     <div className="divide-y rounded-lg border">
-      {position === 0 && marker}
+      {position === 0 && marker()}
       {!view.items.length && (
         <p className="px-3 py-2 text-sm text-muted-foreground">{t("No run sheet items yet.")}</p>
       )}
       {view.items.map((item, index) => (
         <Fragment key={item.id}>
-          {position === index && index !== 0 && marker}
+          {position === index && index !== 0 && marker(item.section)}
           {item.section ? (
-            <section className="bg-muted/50 px-3 py-2">
+            <section
+              className={`bg-muted/50 px-3 py-2 ${index > 0 ? (position === index ? "print:mt-4" : "mt-4") : ""}`}
+            >
               <div className="flex items-start gap-3">
                 <ItemTime time={item.time} />
                 <div className="min-w-0 flex-1">
@@ -80,7 +84,7 @@ export function RunSheetTimeline({ view }: { view: RunSheetView }) {
           )}
         </Fragment>
       ))}
-      {position === view.items.length && position !== 0 && marker}
+      {position === view.items.length && position !== 0 && marker()}
     </div>
   );
 }
