@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RunSheetView } from "../../shared/model";
-import { RunSheetTimeline } from "./run-sheet";
+import { RunSheetPageContent, RunSheetTimeline } from "./run-sheet";
 
 const item = (id: string, title: string, section: boolean, time = "") => ({
   kind: "runSheetItem" as const,
@@ -33,21 +33,65 @@ const view: RunSheetView = {
 
 afterEach(() => vi.useRealTimers());
 
-describe("run sheet section spacing", () => {
-  it("adds space before subsequent sections, but not the first", () => {
+describe("run sheet section cards", () => {
+  it("groups each section and its items in a separate card", () => {
     const markup = renderToStaticMarkup(createElement(RunSheetTimeline, { view }));
-    expect(markup).toMatch(/<section class="bg-muted\/50 px-3 py-2 ">.*?First section/);
-    expect(markup).toMatch(/<section class="bg-muted\/50 px-3 py-2 mt-4">.*?Second section/);
+    const cards = markup.split('<div class="divide-y overflow-hidden rounded-lg border">');
+    expect(cards).toHaveLength(3);
+    expect(cards[1]).toContain("First section");
+    expect(cards[1]).toContain("First item");
+    expect(cards[1]).not.toContain("Second section");
+    expect(cards[2]).toContain("Second section");
+    expect(cards[2]).toContain("Second item");
+    expect(markup).toContain('class="text-lg font-bold leading-6 break-words"');
   });
 
-  it("keeps the current-time marker with the next section and preserves spacing in print", () => {
+  it("keeps the current-time marker with the next section", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 12, 10, 30));
     const markup = renderToStaticMarkup(
       createElement(RunSheetTimeline, { view: { ...view, date: "2026-12-12" } }),
     );
-    expect(markup).toMatch(
-      /print:hidden mt-4".*?10:30.*?<section class="bg-muted\/50 px-3 py-2 print:mt-4">.*?Second section/,
+    const cards = markup.split('<div class="divide-y overflow-hidden rounded-lg border">');
+    expect(cards[1]).not.toContain("10:30");
+    expect(cards[2]).toMatch(/10:30.*?Second section/);
+  });
+
+  it("left-aligns section titles and retains section times", () => {
+    const markup = renderToStaticMarkup(
+      createElement(RunSheetTimeline, {
+        view: { ...view, items: [item("timed", "Timed section", true, "09:00")] },
+      }),
     );
+    expect(markup).toContain(
+      '<section class="bg-muted/50 px-3 py-3"><h2 class="text-lg font-bold leading-6 break-words">Timed section</h2>',
+    );
+    expect(markup).toContain('<time dateTime="09:00">09:00</time>');
+  });
+
+  it("uses the same section cards on the read-only page", () => {
+    const markup = renderToStaticMarkup(createElement(RunSheetPageContent, { view }));
+    const cards = markup.split('<div class="divide-y overflow-hidden rounded-lg border">');
+    expect(cards).toHaveLength(3);
+    expect(cards[1]).toContain("First section");
+    expect(cards[1]).toContain("First item");
+    expect(cards[2]).toContain("Second section");
+    expect(cards[2]).toContain("Second item");
+    expect(markup).toContain(
+      '<section class="bg-muted/50 px-3 py-3"><h2 class="text-lg font-bold leading-6 break-words">',
+    );
+  });
+
+  it("keeps items before the first section together in their own card", () => {
+    const markup = renderToStaticMarkup(
+      createElement(RunSheetTimeline, {
+        view: { ...view, items: [item("intro", "Introduction", false), ...view.items] },
+      }),
+    );
+    const cards = markup.split('<div class="divide-y overflow-hidden rounded-lg border">');
+    expect(cards).toHaveLength(4);
+    expect(cards[1]).toContain("Introduction");
+    expect(cards[1]).not.toContain("First section");
+    expect(cards[2]).toContain("First section");
   });
 });

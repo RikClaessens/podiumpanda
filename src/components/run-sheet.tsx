@@ -39,10 +39,13 @@ export function RunSheetTimeline({ view }: { view: RunSheetView }) {
   }, []);
   const position = currentTimePosition(view.date, view.items, now);
   const clock = currentTimeLabel(now);
-  const marker = (spaced = false) => (
-    <div
-      className={`flex items-center gap-2 px-3 py-1 text-xs font-semibold text-coral-foreground print:hidden ${spaced ? "mt-4" : ""}`}
-    >
+  const cards: { item: RunSheetView["items"][number]; index: number }[][] = [];
+  view.items.forEach((item, index) => {
+    if (item.section || cards.length === 0) cards.push([]);
+    cards[cards.length - 1].push({ item, index });
+  });
+  const marker = (
+    <div className="flex items-center gap-2 px-3 py-1 text-xs font-semibold text-coral-foreground print:hidden">
       <span className="sr-only">{t("Current time: {time}", { time: clock })}</span>
       <span className="shrink-0" aria-hidden="true">
         {t("Now")} · {clock}
@@ -51,40 +54,40 @@ export function RunSheetTimeline({ view }: { view: RunSheetView }) {
     </div>
   );
   return (
-    <div className="divide-y rounded-lg border">
-      {position === 0 && marker()}
+    <div className="space-y-4">
       {!view.items.length && (
-        <p className="px-3 py-2 text-sm text-muted-foreground">{t("No run sheet items yet.")}</p>
+        <div className="divide-y overflow-hidden rounded-lg border">
+          {position === 0 && marker}
+          <p className="px-3 py-2 text-sm text-muted-foreground">{t("No run sheet items yet.")}</p>
+        </div>
       )}
-      {view.items.map((item, index) => (
-        <Fragment key={item.id}>
-          {position === index && index !== 0 && marker(item.section)}
-          {item.section ? (
-            <section
-              className={`bg-muted/50 px-3 py-2 ${index > 0 ? (position === index ? "print:mt-4" : "mt-4") : ""}`}
-            >
-              <div className="flex items-start gap-3">
-                <ItemTime time={item.time} />
-                <div className="min-w-0 flex-1">
-                  <h2 className="font-bold leading-5 break-words">{item.title}</h2>
+      {cards.map((card, cardIndex) => (
+        <div key={card[0].item.id} className="divide-y overflow-hidden rounded-lg border">
+          {card.map(({ item, index }) => (
+            <Fragment key={item.id}>
+              {position === index && marker}
+              {item.section ? (
+                <section className="bg-muted/50 px-3 py-3">
+                  <h2 className="text-lg font-bold leading-6 break-words">{item.title}</h2>
+                  {item.time && <ItemTime time={item.time} />}
                   <ItemDetails item={item} />
-                </div>
-              </div>
-            </section>
-          ) : (
-            <article className="px-3 py-2">
-              <div className="flex items-start gap-3">
-                <ItemTime time={item.time} />
-                <div className="min-w-0 flex-1">
-                  <h3 className="font-semibold leading-5 break-words">{item.title}</h3>
-                  <ItemDetails item={item} />
-                </div>
-              </div>
-            </article>
-          )}
-        </Fragment>
+                </section>
+              ) : (
+                <article className="px-3 py-2">
+                  <div className="flex items-start gap-3">
+                    <ItemTime time={item.time} />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-semibold leading-5 break-words">{item.title}</h3>
+                      <ItemDetails item={item} />
+                    </div>
+                  </div>
+                </article>
+              )}
+            </Fragment>
+          ))}
+          {cardIndex === cards.length - 1 && position === view.items.length && marker}
+        </div>
       ))}
-      {position === view.items.length && position !== 0 && marker()}
     </div>
   );
 }
