@@ -9,14 +9,25 @@ import { applyCommand, groupEditSchema } from "../shared/model";
 afterEach(() => vi.restoreAllMocks());
 
 describe("DynamoDB concert storage", () => {
-  it("issues a scoped read-only key and returns only the run sheet and linked titles", async () => {
+  it("issues a scoped read-only key and excludes preferences and metadata from the concert view", async () => {
     const snapshot = fixture();
     const entry = snapshot.entities.find((entity) => entity.kind === "entry")!;
+    const player = snapshot.entities.find((entity) => entity.kind === "player")!;
+    const part = snapshot.entities.find((entity) => entity.kind === "part")!;
+    snapshot.entities.push({
+      kind: "preference",
+      id: randomUUID(),
+      playerId: player.id,
+      partId: part.id,
+      value: "rather-not",
+      note: "Private preference",
+    });
     const item = {
       kind: "runSheetItem" as const,
       id: randomUUID(),
       title: "Play",
-      section: false,
+      section: true,
+      date: "2026-12-11",
       order: 0,
       time: "20:00",
       durationMinutes: 5,
@@ -45,6 +56,13 @@ describe("DynamoDB concert storage", () => {
       title: snapshot.concert.title,
       date: snapshot.concert.date,
       items: [{ ...item, pieceTitle: entry.kind === "entry" ? entry.title : null }],
+      concert: {
+        defaultFloorplanId: snapshot.concert.defaultFloorplanId,
+        revision: snapshot.concert.revision,
+      },
+      entities: snapshot.entities.filter(
+        (entity) => entity.kind !== "preference" && entity.kind !== "runSheetItem",
+      ),
     });
     responses.push({ Item: sharedMetadata });
     await expect(store.read(snapshot.concert.id, key)).rejects.toMatchObject({ status: 404 });
@@ -56,6 +74,62 @@ describe("DynamoDB concert storage", () => {
     await expect(store.readRunSheet(snapshot.concert.id, editorKey)).rejects.toMatchObject({
       status: 404,
     });
+  });
+  it("includes group players and retries when the group changes during a read", async () => {
+    const snapshot = fixture();
+    const groupId = randomUUID();
+    const player = { kind: "player" as const, id: randomUUID(), name: "Group musician" };
+    const part = snapshot.entities.find((entity) => entity.kind === "part")!;
+    const assignment = {
+      kind: "assignment" as const,
+      id: randomUUID(),
+      playerId: player.id,
+      partId: part.id,
+    };
+    const key = "read-only";
+    const metadata = {
+      ...snapshot.concert,
+      groupId,
+      notes: "Private",
+      tokenHash: tokenHash("editor"),
+      runSheetTokenHash: tokenHash(key),
+    };
+    const group = {
+      id: groupId,
+      name: "Private group",
+      revision: 1,
+      players: [player],
+      concertIds: [snapshot.concert.id],
+      tokenHash: tokenHash("editor"),
+    };
+    const updatedGroup = {
+      ...group,
+      revision: 2,
+      players: [{ ...player, name: "Updated musician" }],
+    };
+    const responses = [
+      { Item: metadata },
+      { Item: group },
+      { Items: [...snapshot.entities, assignment] },
+      { Item: metadata },
+      { Item: updatedGroup },
+      { Item: metadata },
+      { Item: updatedGroup },
+      { Items: [...snapshot.entities, assignment] },
+      { Item: metadata },
+      { Item: updatedGroup },
+    ];
+    const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: "eu-west-1" }));
+    vi.spyOn(client, "send").mockImplementation(() => Promise.resolve(responses.shift()));
+    const result = await new ConcertStore("Concerts", client).readRunSheet(
+      snapshot.concert.id,
+      key,
+    );
+    expect(result.entities).toContainEqual(updatedGroup.players[0]);
+    expect(result.entities).toContainEqual(assignment);
+    expect(JSON.stringify(result)).not.toContain("Private");
+    expect(JSON.stringify(result)).not.toContain("tokenHash");
+    expect(responses).toHaveLength(0);
   });
   it("updates group name and icon together with one revision check", async () => {
     const id = randomUUID();

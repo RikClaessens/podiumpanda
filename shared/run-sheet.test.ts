@@ -58,6 +58,10 @@ describe("run sheets", () => {
       false,
     );
     expect(runSheetItemSchema.safeParse({ ...item(), time: "25:00" }).success).toBe(false);
+    expect(runSheetItemSchema.safeParse({ ...item(), date: "2026-02-30" }).success).toBe(false);
+    expect(runSheetItemSchema.parse({ ...item(), section: true, date: "2026-12-11" }).date).toBe(
+      "2026-12-11",
+    );
   });
   it("replaces only run sheet items and rejects duplicate or conflicting identifiers", () => {
     const snapshot = fixture();

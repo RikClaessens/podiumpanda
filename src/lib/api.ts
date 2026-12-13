@@ -2,7 +2,7 @@ import { z } from "zod";
 import {
   groupSnapshotSchema,
   snapshotSchema,
-  runSheetViewSchema,
+  readOnlyConcertSchema,
   type Edit,
   type GroupEdit,
   type GroupIcon,
@@ -97,7 +97,7 @@ export async function shareRunSheet(id: string, key: string) {
   return z.object({ key: z.string() }).parse(await request(`/${id}/run-sheet-share`, key, "POST"));
 }
 export async function getRunSheet(id: string, key: string) {
-  return runSheetViewSchema.parse(
+  return readOnlyConcertSchema.parse(
     await request(`/${id}`, key, "GET", undefined, "/api/run-sheets"),
   );
 }

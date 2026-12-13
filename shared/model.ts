@@ -11,6 +11,7 @@ export const runSheetItemSchema = z.object({
   id,
   title: name,
   section: z.boolean(),
+  date: z.union([z.literal(""), z.iso.date()]).optional(),
   order: z.number().int().min(0),
   time: z.union([z.literal(""), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)]),
   durationMinutes: z.number().int().min(0).max(1440).nullable(),
@@ -88,6 +89,20 @@ export const runSheetViewSchema = z.object({
   items: z.array(runSheetItemSchema.extend({ pieceTitle: z.string().nullable() })),
 });
 export type RunSheetView = z.infer<typeof runSheetViewSchema>;
+export const readOnlyConcertSchema = runSheetViewSchema.extend({
+  concert: concertSchema.pick({ defaultFloorplanId: true, revision: true }),
+  entities: z.array(
+    z.discriminatedUnion("kind", [
+      entitySchema.options[0],
+      entitySchema.options[1],
+      entitySchema.options[2],
+      entitySchema.options[4],
+      entitySchema.options[5],
+      entitySchema.options[7],
+    ]),
+  ),
+});
+export type ReadOnlyConcert = z.infer<typeof readOnlyConcertSchema>;
 
 export const createConcertSchema = z.object({
   title: name,
@@ -199,11 +214,14 @@ export type Edit = Command extends infer C
 
 export class DomainError extends Error {}
 
-export function ofKind<K extends Entity["kind"]>(snapshot: Snapshot, kind: K): OfKind<K>[] {
+export function ofKind<K extends Entity["kind"]>(
+  snapshot: Pick<Snapshot, "entities">,
+  kind: K,
+): OfKind<K>[] {
   return snapshot.entities.filter((entity): entity is OfKind<K> => entity.kind === kind);
 }
 
-export function orderedEntries(snapshot: Snapshot) {
+export function orderedEntries(snapshot: Pick<Snapshot, "entities">) {
   return ofKind(snapshot, "entry").sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 }
 

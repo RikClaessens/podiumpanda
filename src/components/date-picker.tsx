@@ -11,10 +11,14 @@ export function DatePicker({
   value,
   onChange,
   id,
+  required = false,
+  invalid = false,
 }: {
   value: string;
   onChange: (value: string) => void;
   id: string;
+  required?: boolean;
+  invalid?: boolean;
 }) {
   const { t, locale } = useLanguage();
   const [open, setOpen] = useState(false);
@@ -27,6 +31,9 @@ export function DatePicker({
           type="button"
           variant="outline"
           className="w-full justify-between font-normal"
+          aria-required={required || undefined}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? `${id}-error` : undefined}
         >
           {value ? formatUiDate(value) : t("Pick a date")}
           <CalendarIcon size={16} />
@@ -40,23 +47,26 @@ export function DatePicker({
           locale={locale === "nl" ? nl : enUS}
           weekStartsOn={1}
           onSelect={(date) => {
+            if (required && !date) return;
             onChange(date ? toIsoDate(date) : "");
             setOpen(false);
           }}
         />
-        <div className="border-t p-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              onChange("");
-              setOpen(false);
-            }}
-          >
-            {t("Clear date")}
-          </Button>
-        </div>
+        {!required && (
+          <div className="border-t p-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                onChange("");
+                setOpen(false);
+              }}
+            >
+              {t("Clear date")}
+            </Button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

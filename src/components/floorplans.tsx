@@ -4,7 +4,7 @@ import { Group, Layer, Rect, Stage, Text, Line, Transformer } from "react-konva"
 import type Konva from "konva";
 import { Download, Locate, Plus, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { useTheme } from "next-themes";
-import { ofKind, type OfKind } from "../../shared/model";
+import { ofKind, type OfKind, type Snapshot } from "../../shared/model";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Checkbox } from "./ui/checkbox";
@@ -58,6 +58,11 @@ const canvasPalettes = {
   },
 };
 type CanvasPalette = typeof canvasPalettes.light;
+type FloorplanEditorProps = Omit<EditorProps, "snapshot"> & {
+  snapshot: Pick<Snapshot, "entities"> & {
+    concert: Pick<Snapshot["concert"], "defaultFloorplanId" | "revision">;
+  };
+};
 export default function Floorplans({
   snapshot,
   busy,
@@ -65,10 +70,12 @@ export default function Floorplans({
   onPlanChange,
   selectedPlanId,
   borderless = false,
-}: EditorProps & {
+  readOnly = false,
+}: FloorplanEditorProps & {
   onPlanChange?: (id: string | null) => void;
   selectedPlanId?: string | null;
   borderless?: boolean;
+  readOnly?: boolean;
 }) {
   const { t } = useLanguage();
   const { resolvedTheme } = useTheme();
@@ -82,7 +89,8 @@ export default function Floorplans({
   const plan = plans.find((item) => item.id === planId);
   const objects = ofKind(snapshot, "object").filter((item) => item.floorplanId === planId);
   const [name, setName] = useState("");
-  const [editing, setEditing] = useState(false);
+  const [editingState, setEditing] = useState(false);
+  const editing = editingState && !readOnly;
   const [showGrid, setShowGrid] = useState(true);
   const [adding, setAdding] = useState(false);
   const [rename, setRename] = useState<{
@@ -176,15 +184,17 @@ export default function Floorplans({
             }
           />
         </div>
-        <Button
-          type="button"
-          variant={plans.length ? "outline" : "default"}
-          onClick={() => setAdding(!adding)}
-        >
-          <Plus size={16} />
-          {adding ? t("Cancel") : t("Add floorplan")}
-        </Button>
-        {plan && (
+        {!readOnly && (
+          <Button
+            type="button"
+            variant={plans.length ? "outline" : "default"}
+            onClick={() => setAdding(!adding)}
+          >
+            <Plus size={16} />
+            {adding ? t("Cancel") : t("Add floorplan")}
+          </Button>
+        )}
+        {plan && !readOnly && (
           <EditToggle
             editing={editing}
             editLabel={t("Edit floorplan")}
@@ -194,7 +204,7 @@ export default function Floorplans({
             }}
           />
         )}
-        {adding && (
+        {adding && !readOnly && (
           <form
             className="flex w-full flex-col items-start gap-2 sm:w-auto sm:flex-row sm:items-center"
             onSubmit={async (event) => {
@@ -530,7 +540,7 @@ function FloorObject({
   colors,
   editing,
   canvasScale,
-}: EditorProps & {
+}: FloorplanEditorProps & {
   object: StageObject;
   selected: boolean;
   label: string;
@@ -692,7 +702,7 @@ function ObjectProperties({
   snapshot,
   busy,
   onEdit,
-}: EditorProps & {
+}: FloorplanEditorProps & {
   object: StageObject;
 }) {
   const { t } = useLanguage();

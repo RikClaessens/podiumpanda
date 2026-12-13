@@ -364,8 +364,20 @@ export class ConcertStore {
         throw new HttpError(404, "Run sheet not found or the sharing key is invalid.");
       return concertSchema.parse(result.Item);
     };
+    const sharedGroup = async (groupId: string) => {
+      const result = await this.db.send(
+        new GetCommand({
+          TableName: this.table,
+          Key: { PK: `GROUP#${groupId}`, SK: "META" },
+          ConsistentRead: true,
+        }),
+      );
+      if (!result.Item) throw new HttpError(500, "Group data is missing.");
+      return groupSchema.parse(result.Item);
+    };
     for (let attempt = 0; attempt < 3; attempt++) {
       const concert = await metadata();
+      const group = concert.groupId ? await sharedGroup(concert.groupId) : undefined;
       const entities: Snapshot["entities"] = [];
       let cursor: Record<string, unknown> | undefined;
       do {
@@ -381,9 +393,26 @@ export class ConcertStore {
         entities.push(...(result.Items ?? []).map((item) => entitySchema.parse(item)));
         cursor = result.LastEvaluatedKey;
       } while (cursor);
-      if ((await metadata()).revision === concert.revision) {
+      const latest = await metadata();
+      const latestGroup = group ? await sharedGroup(group.id) : undefined;
+      if (latest.revision === concert.revision && latestGroup?.revision === group?.revision) {
         const snapshot = { concert, entities };
         const pieces = new Map(ofKind(snapshot, "entry").map((entry) => [entry.id, entry.title]));
+        const sharedEntities = entities.filter(
+          (entity) =>
+            entity.kind === "player" ||
+            entity.kind === "entry" ||
+            entity.kind === "part" ||
+            entity.kind === "assignment" ||
+            entity.kind === "floorplan" ||
+            entity.kind === "object",
+        );
+        if (group) {
+          const ids = new Set(entities.map((entity) => entity.id));
+          if (group.players.some((player) => ids.has(player.id)))
+            throw new HttpError(500, "Group and concert player data is inconsistent.");
+          sharedEntities.push(...group.players);
+        }
         return {
           title: concert.title,
           date: concert.date,
@@ -391,6 +420,8 @@ export class ConcertStore {
             ...item,
             pieceTitle: item.entryId ? (pieces.get(item.entryId) ?? null) : null,
           })),
+          concert: { defaultFloorplanId: concert.defaultFloorplanId, revision: concert.revision },
+          entities: sharedEntities,
         };
       }
     }

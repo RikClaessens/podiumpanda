@@ -2,24 +2,31 @@ import { Fragment, useEffect, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
-  Copy,
   MapPin,
   Music2,
   Pencil,
   Plus,
   Printer,
+  Trash2,
   UserRound,
 } from "lucide-react";
 import { ofKind, orderedRunSheetItems, type OfKind, type RunSheetView } from "../../shared/model";
 import { formatUiDate } from "../../shared/dates";
-import { shareRunSheet } from "../lib/api";
-import { currentTimeLabel, currentTimePosition } from "../lib/run-sheet-time";
+import { currentTimeLabel } from "../lib/run-sheet-time";
+import {
+  flattenRunSheet,
+  groupRunSheet,
+  removeRunSheetSection,
+  saveRunSheetItem,
+  sectionTimePosition,
+} from "../lib/run-sheet-sections";
 import { useLanguage } from "../lib/language";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { DeleteButton, type EditorProps } from "./editors";
 import { Picker } from "./picker";
+import { DatePicker } from "./date-picker";
 
 type Item = OfKind<"runSheetItem">;
 
@@ -37,13 +44,8 @@ export function RunSheetTimeline({ view }: { view: RunSheetView }) {
       document.removeEventListener("visibilitychange", update);
     };
   }, []);
-  const position = currentTimePosition(view.date, view.items, now);
   const clock = currentTimeLabel(now);
-  const cards: { item: RunSheetView["items"][number]; index: number }[][] = [];
-  view.items.forEach((item, index) => {
-    if (item.section || cards.length === 0) cards.push([]);
-    cards[cards.length - 1].push({ item, index });
-  });
+  const cards = groupRunSheet(view.items);
   const marker = (
     <div className="flex items-center gap-2 px-3 py-1 text-xs font-semibold text-coral-foreground print:hidden">
       <span className="sr-only">{t("Current time: {time}", { time: clock })}</span>
@@ -57,22 +59,31 @@ export function RunSheetTimeline({ view }: { view: RunSheetView }) {
     <div className="space-y-4">
       {!view.items.length && (
         <div className="divide-y overflow-hidden rounded-lg border">
-          {position === 0 && marker}
           <p className="px-3 py-2 text-sm text-muted-foreground">{t("No run sheet items yet.")}</p>
         </div>
       )}
-      {cards.map((card, cardIndex) => (
-        <div key={card[0].item.id} className="divide-y overflow-hidden rounded-lg border">
-          {card.map(({ item, index }) => (
-            <Fragment key={item.id}>
-              {position === index && marker}
-              {item.section ? (
-                <section className="bg-muted/50 px-3 py-3">
-                  <h2 className="text-lg font-bold leading-6 break-words">{item.title}</h2>
-                  {item.time && <ItemTime time={item.time} />}
-                  <ItemDetails item={item} />
-                </section>
-              ) : (
+      {cards.map((card) => {
+        const position = sectionTimePosition(card, now);
+        return (
+          <div
+            key={card.header?.id ?? card.items[0].id}
+            className="divide-y overflow-hidden rounded-lg border"
+          >
+            {card.header && (
+              <section className="bg-muted/50 px-3 py-3">
+                <h2 className="text-lg font-bold leading-6 break-words">{card.header.title}</h2>
+                {card.header.date && (
+                  <p className="text-sm text-muted-foreground">
+                    <time dateTime={card.header.date}>{formatUiDate(card.header.date)}</time>
+                  </p>
+                )}
+                {card.header.time && <ItemTime time={card.header.time} />}
+                <ItemDetails item={card.header} />
+              </section>
+            )}
+            {card.items.map((item, index) => (
+              <Fragment key={item.id}>
+                {position === index && marker}
                 <article className="px-3 py-2">
                   <div className="flex items-start gap-3">
                     <ItemTime time={item.time} />
@@ -82,12 +93,12 @@ export function RunSheetTimeline({ view }: { view: RunSheetView }) {
                     </div>
                   </div>
                 </article>
-              )}
-            </Fragment>
-          ))}
-          {cardIndex === cards.length - 1 && position === view.items.length && marker}
-        </div>
-      ))}
+              </Fragment>
+            ))}
+            {position === card.items.length && marker}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -157,12 +168,24 @@ export function RunSheetEditor({
   onEdit,
   editorKey,
 }: EditorProps & { editorKey?: string }) {
-  const { t, dynamic } = useLanguage();
+  const { t } = useLanguage();
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<{ item: Item; revision: number } | null>(null);
-  const [shareMessage, setShareMessage] = useState("");
-  const [sharing, setSharing] = useState(false);
+  const [draft, setDraft] = useState<{
+    item: Item;
+    revision: number;
+    sectionId: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState<{ id: string; revision: number } | null>(null);
+  const [destination, setDestination] = useState("");
+  const [sectionError, setSectionError] = useState("");
   const items = orderedRunSheetItems(snapshot);
+  const sections = groupRunSheet(items);
+  const sectionOptions = [
+    { value: "", label: t("Ungrouped") },
+    ...sections.flatMap(({ header }) =>
+      header ? [{ value: header.id, label: header.title }] : [],
+    ),
+  ];
   const pieces = ofKind(snapshot, "entry");
   const view: RunSheetView = {
     title: snapshot.concert.title,
@@ -172,14 +195,17 @@ export function RunSheetEditor({
       pieceTitle: pieces.find((piece) => piece.id === item.entryId)?.title ?? null,
     })),
   };
-  function add(section: boolean) {
+  function add(section: boolean, sectionId = "") {
+    setSectionError("");
     setDraft({
       revision: snapshot.concert.revision,
+      sectionId,
       item: {
         kind: "runSheetItem",
         id: crypto.randomUUID(),
         title: "",
         section,
+        ...(section ? { date: snapshot.concert.date } : {}),
         order: Math.max(-1, ...items.map((item) => item.order)) + 1,
         time: "",
         durationMinutes: null,
@@ -191,33 +217,31 @@ export function RunSheetEditor({
       },
     });
   }
-  async function move(index: number, offset: number) {
-    const ids = items.map((item) => item.id);
+  async function moveSection(index: number, offset: number) {
+    const groups = [...sections];
     const target = index + offset;
-    if (target < 0 || target >= ids.length) return;
-    [ids[index], ids[target]] = [ids[target], ids[index]];
-    await onEdit({ type: "reorderRunSheet", itemIds: ids });
+    if (target < 0 || target >= groups.length || !groups[target].header) return;
+    [groups[index], groups[target]] = [groups[target], groups[index]];
+    await onEdit({
+      type: "reorderRunSheet",
+      itemIds: flattenRunSheet(groups).map((item) => item.id),
+    });
   }
-  async function share() {
-    if (!editorKey) return;
-    setSharing(true);
-    setShareMessage("");
-    try {
-      const { key } = await shareRunSheet(snapshot.concert.id, editorKey);
-      const link = `${window.location.origin}/run-sheet/${snapshot.concert.id}#key=${key}`;
-      try {
-        await navigator.clipboard.writeText(link);
-        setShareMessage(t("Read-only link copied."));
-      } catch {
-        setShareMessage(`${t("Copy this read-only link:")} ${link}`);
-      }
-    } catch (error) {
-      setShareMessage(
-        error instanceof Error ? dynamic(error.message) : t("Could not share the run sheet."),
-      );
-    } finally {
-      setSharing(false);
+  async function saveItem(item: Item, sectionId: string, revision: number) {
+    const ordered = saveRunSheetItem(items, item, sectionId);
+    if (!ordered) {
+      setSectionError(t("The selected section no longer exists. Cancel and try again."));
+      return false;
     }
+    return onEdit({ type: "replaceRunSheet", items: ordered }, revision);
+  }
+  async function deleteSection(id: string, revision: number, moveItems: boolean) {
+    const ordered = removeRunSheetSection(items, id, moveItems ? destination : null);
+    if (!ordered) {
+      setSectionError(t("The selected section no longer exists. Cancel and try again."));
+      return false;
+    }
+    return onEdit({ type: "replaceRunSheet", items: ordered }, revision);
   }
   return (
     <section className="panel space-y-5">
@@ -230,19 +254,15 @@ export function RunSheetEditor({
               : t("Plan the day with a flexible timeline.")}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {editorKey && (
-            <Button type="button" variant="outline" disabled={sharing} onClick={share}>
-              <Copy size={16} />
-              {t("Share read-only")}
-            </Button>
-          )}
+        <div className="flex min-w-0 max-w-full flex-wrap gap-2">
           <Button
             type="button"
             variant="outline"
             onClick={() => {
               setEditing(!editing);
               setDraft(null);
+              setDeleting(null);
+              setSectionError("");
             }}
           >
             <Pencil size={16} />
@@ -250,18 +270,26 @@ export function RunSheetEditor({
           </Button>
         </div>
       </div>
-      {shareMessage && <output className="block text-sm break-all">{shareMessage}</output>}
+      {sectionError && (
+        <p role="alert" className="text-sm text-destructive">
+          {sectionError}
+        </p>
+      )}
       {editing ? (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
-            <Button type="button" disabled={busy || !!draft} onClick={() => add(false)}>
+            <Button
+              type="button"
+              disabled={busy || !!draft || !!deleting}
+              onClick={() => add(false, sections.find(({ header }) => header)?.header?.id ?? "")}
+            >
               <Plus size={16} />
               {t("Add item")}
             </Button>
             <Button
               type="button"
               variant="outline"
-              disabled={busy || !!draft}
+              disabled={busy || !!draft || !!deleting}
               onClick={() => add(true)}
             >
               <Plus size={16} />
@@ -273,58 +301,185 @@ export function RunSheetEditor({
               key={draft.item.id}
               item={draft.item}
               pieces={pieces}
+              sectionId={draft.sectionId}
+              sectionOptions={sectionOptions}
               busy={busy}
-              onCancel={() => setDraft(null)}
-              onSave={async (item) => {
-                if (await onEdit({ type: "put", entity: item }, draft.revision)) setDraft(null);
+              onCancel={() => {
+                setDraft(null);
+                setSectionError("");
+              }}
+              onSave={async (item, sectionId) => {
+                if (await saveItem(item, sectionId, draft.revision)) setDraft(null);
               }}
             />
           )}
-          {items.map((item, index) => (
-            <div key={item.id} className="flex flex-wrap items-center gap-2 rounded-lg border p-3">
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold break-words">
-                  {item.time && `${item.time} · `}
-                  {item.title}
-                </p>
-                {item.section && <p className="text-xs text-muted-foreground">{t("Section")}</p>}
+          {sections.map((group, index) => (
+            <div
+              key={group.header?.id ?? "ungrouped"}
+              className="divide-y overflow-hidden rounded-lg border"
+            >
+              <div className="flex flex-wrap items-center gap-2 bg-muted/50 p-3">
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-lg font-bold break-words">
+                    {group.header?.title ?? t("Ungrouped")}
+                  </h3>
+                  {group.header?.date && (
+                    <p className="text-sm text-muted-foreground">
+                      {formatUiDate(group.header.date)}
+                    </p>
+                  )}
+                  {group.header && !group.header.date && (
+                    <p className="text-sm text-muted-foreground">{t("No section date set")}</p>
+                  )}
+                </div>
+                {group.header && (
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      disabled={
+                        busy || !!draft || !!deleting || index === 0 || !sections[index - 1].header
+                      }
+                      aria-label={t("Move {name} up", { name: group.header.title })}
+                      onClick={() => void moveSection(index, -1)}
+                    >
+                      <ArrowUp size={16} />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      disabled={busy || !!draft || !!deleting || index === sections.length - 1}
+                      aria-label={t("Move {name} down", { name: group.header.title })}
+                      onClick={() => void moveSection(index, 1)}
+                    >
+                      <ArrowDown size={16} />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      disabled={busy || !!draft || !!deleting}
+                      aria-label={t("Edit {name}", { name: group.header.title })}
+                      onClick={() => {
+                        if (group.header)
+                          setDraft({
+                            item: group.header,
+                            sectionId: "",
+                            revision: snapshot.concert.revision,
+                          });
+                      }}
+                    >
+                      <Pencil size={16} />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      disabled={busy || !!draft || !!deleting}
+                      aria-label={t("Delete {name}", { name: group.header.title })}
+                      onClick={() => {
+                        if (group.header) {
+                          setSectionError("");
+                          setDestination("");
+                          setDeleting({ id: group.header.id, revision: snapshot.concert.revision });
+                        }
+                      }}
+                    >
+                      <Trash2 size={16} />
+                    </Button>
+                  </div>
+                )}
               </div>
-              <div className="flex items-center gap-1">
+              {deleting && deleting.id === group.header?.id && (
+                <div className="space-y-3 p-3">
+                  <p>{t("Delete this section and its items, or move its items elsewhere?")}</p>
+                  <div className="field">
+                    <label htmlFor="run-sheet-destination">{t("Move items to")}</label>
+                    <Picker
+                      id="run-sheet-destination"
+                      value={destination}
+                      onValueChange={setDestination}
+                      options={sectionOptions.filter((option) => option.value !== deleting.id)}
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      disabled={busy}
+                      onClick={async () => {
+                        if (await deleteSection(deleting.id, deleting.revision, false))
+                          setDeleting(null);
+                      }}
+                    >
+                      {t("Delete section and items")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={async () => {
+                        if (await deleteSection(deleting.id, deleting.revision, true))
+                          setDeleting(null);
+                      }}
+                    >
+                      {t("Move items and delete section")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => {
+                        setDeleting(null);
+                        setSectionError("");
+                      }}
+                    >
+                      {t("Cancel")}
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {group.items.map((item) => (
+                <div key={item.id} className="flex flex-wrap items-center gap-2 p-3">
+                  <p className="min-w-0 flex-1 font-semibold break-words">
+                    {item.time && `${item.time} · `}
+                    {item.title}
+                  </p>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    disabled={busy || !!draft || !!deleting}
+                    aria-label={t("Edit {name}", { name: item.title })}
+                    onClick={() =>
+                      setDraft({
+                        item,
+                        sectionId: group.header?.id ?? "",
+                        revision: snapshot.concert.revision,
+                      })
+                    }
+                  >
+                    <Pencil size={16} />
+                  </Button>
+                  <DeleteButton
+                    label={item.title}
+                    busy={busy || !!draft || !!deleting}
+                    onDelete={() => onEdit({ type: "delete", id: item.id })}
+                  />
+                </div>
+              ))}
+              <div className="p-3">
                 <Button
                   type="button"
-                  size="icon"
-                  variant="ghost"
-                  disabled={busy || index === 0 || !!draft}
-                  aria-label={t("Move {name} up", { name: item.title })}
-                  onClick={() => void move(index, -1)}
+                  variant="outline"
+                  disabled={busy || !!draft || !!deleting}
+                  onClick={() => add(false, group.header?.id ?? "")}
                 >
-                  <ArrowUp size={16} />
+                  <Plus size={16} />
+                  {t("Add item")}
                 </Button>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  disabled={busy || index === items.length - 1 || !!draft}
-                  aria-label={t("Move {name} down", { name: item.title })}
-                  onClick={() => void move(index, 1)}
-                >
-                  <ArrowDown size={16} />
-                </Button>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  disabled={busy || !!draft}
-                  aria-label={t("Edit {name}", { name: item.title })}
-                  onClick={() => setDraft({ item, revision: snapshot.concert.revision })}
-                >
-                  <Pencil size={16} />
-                </Button>
-                <DeleteButton
-                  label={item.title}
-                  busy={busy || !!draft}
-                  onDelete={() => onEdit({ type: "delete", id: item.id })}
-                />
               </div>
             </div>
           ))}
@@ -342,25 +497,35 @@ export function RunSheetEditor({
 function ItemForm({
   item,
   pieces,
+  sectionId,
+  sectionOptions,
   busy,
   onSave,
   onCancel,
 }: {
   item: Item;
   pieces: OfKind<"entry">[];
+  sectionId: string;
+  sectionOptions: { value: string; label: string }[];
   busy: boolean;
-  onSave: (item: Item) => Promise<void>;
+  onSave: (item: Item, sectionId: string) => Promise<void>;
   onCancel: () => void;
 }) {
   const { t } = useLanguage();
   const [value, setValue] = useState(item);
+  const [selectedSection, setSelectedSection] = useState(sectionId);
+  const [dateError, setDateError] = useState(false);
   const field = (changes: Partial<Item>) => setValue((previous) => ({ ...previous, ...changes }));
   return (
     <form
       className="space-y-4 rounded-lg border bg-muted/30 p-4"
       onSubmit={(event) => {
         event.preventDefault();
-        void onSave(value);
+        if (item.section && !value.date) {
+          setDateError(true);
+          return;
+        }
+        void onSave(value, selectedSection);
       }}
     >
       <h3 className="font-semibold">{item.section ? t("Section details") : t("Item details")}</h3>
@@ -374,11 +539,42 @@ function ItemForm({
             onChange={(event) => field({ title: event.target.value })}
           />
         </label>
+        {item.section ? (
+          <div className="field">
+            <label htmlFor="run-sheet-date">{t("Date")}</label>
+            <DatePicker
+              id="run-sheet-date"
+              value={value.date ?? ""}
+              required
+              invalid={dateError}
+              onChange={(date) => {
+                field({ date });
+                setDateError(false);
+              }}
+            />
+            {dateError && (
+              <p id="run-sheet-date-error" role="alert" className="text-sm text-destructive">
+                {t("Choose a section date.")}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="field">
+            <label htmlFor="run-sheet-section">{t("Section")}</label>
+            <Picker
+              id="run-sheet-section"
+              value={selectedSection}
+              onValueChange={setSelectedSection}
+              options={sectionOptions}
+            />
+          </div>
+        )}
         <label className="field">
           {t("Time")}
           <Input
             type="time"
             value={value.time}
+            required={!item.section}
             onChange={(event) => field({ time: event.target.value })}
           />
         </label>

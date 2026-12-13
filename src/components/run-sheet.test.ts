@@ -46,15 +46,27 @@ describe("run sheet section cards", () => {
     expect(markup).toContain('class="text-lg font-bold leading-6 break-words"');
   });
 
-  it("keeps the current-time marker with the next section", () => {
+  it("shows a cursor in each overlapping dated section after its last started item", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 12, 10, 30));
     const markup = renderToStaticMarkup(
-      createElement(RunSheetTimeline, { view: { ...view, date: "2026-12-12" } }),
+      createElement(RunSheetTimeline, {
+        view: {
+          ...view,
+          items: [
+            { ...view.items[0], date: "2026-12-12" },
+            view.items[1],
+            { ...view.items[2], date: "2026-12-12" },
+            item("three", "Earlier item", false, "09:30"),
+            view.items[3],
+          ],
+        },
+      }),
     );
     const cards = markup.split('<div class="divide-y overflow-hidden rounded-lg border">');
-    expect(cards[1]).not.toContain("10:30");
-    expect(cards[2]).toMatch(/10:30.*?Second section/);
+    expect(cards[1]).toMatch(/First item.*?10:30/);
+    expect(cards[2]).toMatch(/Earlier item.*?10:30.*?Second item/);
+    expect(markup).toContain('<time dateTime="2026-12-12">12-12-2026</time>');
   });
 
   it("left-aligns section titles and retains section times", () => {

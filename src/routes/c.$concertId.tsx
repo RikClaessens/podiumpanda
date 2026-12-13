@@ -2,12 +2,12 @@ import { useLanguage } from "../lib/language";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, RefreshCw, Undo2 } from "lucide-react";
+import { RefreshCw, Undo2 } from "lucide-react";
 import { z } from "zod";
 import { ofKind, type Edit } from "../../shared/model";
 import { formatUiDate, formatUiTimestamp } from "../../shared/dates";
 import { ApiError, editConcert, getConcert, getHistory, undoConcert } from "../lib/api";
-import { groupSharingLink, readKey, remember, sharingLink } from "../lib/local";
+import { readKey, remember } from "../lib/local";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Picker } from "../components/picker";
@@ -15,6 +15,7 @@ import { PandaLoading } from "../components/panda-loading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { Allocation, ConcertSettings, Players, Preferences, Setlist } from "../components/editors";
 import { RunSheetEditor } from "../components/run-sheet";
+import { ShareMenu } from "../components/share-menu";
 const Floorplans = lazy(() => import("../components/floorplans"));
 const concertTabSchema = z.enum([
   "setlist",
@@ -26,6 +27,16 @@ const concertTabSchema = z.enum([
   "details",
   "history",
 ]);
+const concertTabs = [
+  ["setlist", "Setlist"],
+  ["run-sheet", "Run sheet"],
+  ["players", "Players"],
+  ["preferences", "Preferences"],
+  ["assignments", "Assignments"],
+  ["floorplans", "Floorplans"],
+  ["details", "Details"],
+  ["history", "History"],
+] as const;
 export const Route = createFileRoute("/c/$concertId")({
   component: ConcertPage,
   ssr: false,
@@ -55,10 +66,11 @@ function ConcertEditor({ concertId }: { concertId: string }) {
   const [key, setKey] = useState<string | null>(initial.key);
   const [message, setMessage] = useState(initial.error);
   const [selectedPlayer, setSelectedPlayer] = useState(initial.player);
-  const [copied, setCopied] = useState(false);
   const { tab = "setlist" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const tabsList = useRef<HTMLDivElement>(null);
+  const tabsContainer = useRef<HTMLDivElement>(null);
+  const [compactTabs, setCompactTabs] = useState(false);
   const queryClient = useQueryClient();
   const queryKey = ["concert", concertId, key];
   const query = useQuery({
@@ -81,22 +93,22 @@ function ConcertEditor({ concertId }: { concertId: string }) {
   useEffect(() => {
     if (!hasSnapshot) return;
     let active = true;
-    function showSelectedTab() {
-      const list = tabsList.current;
-      const selected = list?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-      if (!active || !list || !selected) return;
-      const listBounds = list.getBoundingClientRect();
-      const tabBounds = selected.getBoundingClientRect();
-      if (tabBounds.left < listBounds.left) list.scrollLeft += tabBounds.left - listBounds.left;
-      else if (tabBounds.right > listBounds.right)
-        list.scrollLeft += tabBounds.right - listBounds.right;
+    const container = tabsContainer.current;
+    const list = tabsList.current;
+    if (!container || !list) return;
+    function measureTabs() {
+      if (active) setCompactTabs(list!.scrollWidth > container!.clientWidth);
     }
-    showSelectedTab();
-    void document.fonts.ready.then(showSelectedTab);
+    const observer = new ResizeObserver(measureTabs);
+    observer.observe(container);
+    observer.observe(list);
+    measureTabs();
+    void document.fonts.ready.then(measureTabs);
     return () => {
       active = false;
+      observer.disconnect();
     };
-  }, [hasSnapshot, tab]);
+  }, [hasSnapshot]);
   const concertTitle = snapshot?.concert.title;
   const groupId = snapshot?.concert.groupId;
   useEffect(() => {
@@ -242,7 +254,7 @@ function ConcertEditor({ concertId }: { concertId: string }) {
             · {players.length} {t("players")}
           </p>
         </div>
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex min-w-0 max-w-full flex-wrap items-end gap-3">
           <div className="field min-w-0 max-w-full">
             <label htmlFor="selected-player">{t("I\u2019m playing as")}</label>
             <Picker
@@ -263,25 +275,7 @@ function ConcertEditor({ concertId }: { concertId: string }) {
               ]}
             />
           </div>
-          <Button
-            variant="outline"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(
-                  groupId ? groupSharingLink(groupId, key) : sharingLink(concertId, key),
-                );
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2500);
-              } catch {
-                setMessage(
-                  `Could not copy automatically. Your sharing link: ${groupId ? groupSharingLink(groupId, key) : sharingLink(concertId, key)}`,
-                );
-              }
-            }}
-          >
-            {copied ? <Check size={16} className="success-pop" /> : <Copy size={16} />}
-            {copied ? t("Copied") : groupId ? t("Share group") : t("Share concert")}
-          </Button>
+          <ShareMenu concertId={concertId} groupId={groupId} editorKey={key} />
           <Button variant="ghost" disabled={busy} onClick={() => query.refetch()}>
             <RefreshCw size={16} />
             {t("Refresh")}
@@ -316,23 +310,40 @@ function ConcertEditor({ concertId }: { concertId: string }) {
           })
         }
       >
-        <p className="text-xs text-muted-foreground md:hidden">
-          {t("Swipe to see more sections →")}
-        </p>
-        <TabsList
-          ref={tabsList}
-          aria-label={t("Concert sections")}
-          className="mb-5 flex max-w-full justify-start overflow-x-auto overscroll-x-contain"
-        >
-          <TabsTrigger value="setlist">{t("Setlist")}</TabsTrigger>
-          <TabsTrigger value="run-sheet">{t("Run sheet")}</TabsTrigger>
-          <TabsTrigger value="players">{t("Players")}</TabsTrigger>
-          <TabsTrigger value="preferences">{t("Preferences")}</TabsTrigger>
-          <TabsTrigger value="assignments">{t("Assignments")}</TabsTrigger>
-          <TabsTrigger value="floorplans">{t("Floorplans")}</TabsTrigger>
-          <TabsTrigger value="details">{t("Details")}</TabsTrigger>
-          <TabsTrigger value="history">{t("History")}</TabsTrigger>
-        </TabsList>
+        <div ref={tabsContainer} className="relative mb-5 w-full min-w-0 overflow-hidden">
+          {compactTabs && (
+            <Picker
+              ariaLabel={t("Concert sections")}
+              className="w-full"
+              contentPosition="popper"
+              value={tab}
+              onValueChange={(value) =>
+                navigate({
+                  search: (previous) => ({ ...previous, tab: concertTabSchema.parse(value) }),
+                  hash: true,
+                  resetScroll: false,
+                })
+              }
+              options={concertTabs.map(([value, label]) => ({ value, label: t(label) }))}
+            />
+          )}
+          <TabsList
+            ref={tabsList}
+            aria-label={t("Concert sections")}
+            aria-hidden={compactTabs || undefined}
+            className={
+              compactTabs
+                ? "pointer-events-none invisible absolute top-0 left-0 flex w-max"
+                : "flex w-max max-w-full justify-start"
+            }
+          >
+            {concertTabs.map(([value, label]) => (
+              <TabsTrigger key={value} value={value} tabIndex={compactTabs ? -1 : undefined}>
+                {t(label)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
         <TabsContent value="setlist">
           <Setlist {...props} selectedPlayer={selectedPlayer} />
         </TabsContent>
