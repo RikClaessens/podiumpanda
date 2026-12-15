@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Minus, Plus, Sparkles } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import { useLanguage } from "../lib/language";
+import { useAccount } from "../lib/account";
+import { useMicrophone } from "../lib/microphone";
+import { appendSoundReading, holdDuringSilence } from "../lib/sound-history";
 import {
   DEFAULT_REFERENCE_HZ,
   detectPitch,
@@ -15,13 +18,14 @@ import {
   type InstrumentId,
 } from "../lib/tuner";
 import { AppPage } from "./app-page";
+import { MicrophoneButton, MicrophoneNotice } from "./microphone-controls";
 import { Picker } from "./picker";
+import { SoundHistory } from "./sound-history";
 import { Button } from "./ui/button";
-
-const SILENCE_HOLD_MS = 3000;
 
 export function Tuner() {
   const { t } = useLanguage();
+  const account = useAccount();
   const [initial] = useState(() => {
     try {
       const saved = window.localStorage.getItem(INSTRUMENT_STORAGE_KEY);
@@ -43,62 +47,44 @@ export function Tuner() {
   const [referenceHz, setReferenceHz] = useState(initial.referenceHz);
   const referenceRef = useRef(referenceHz);
   const [storageError, setStorageError] = useState(initial.storageError);
-  const [status, setStatus] = useState<"idle" | "requesting" | "listening">("idle");
-  const [hasMicAccess, setHasMicAccess] = useState(false);
-  const [error, setError] = useState("");
   const [frequency, setFrequency] = useState<number | null>(null);
   const [history, setHistory] = useState<number[]>([]);
-  const resources = useRef<{ stream: MediaStream; context: AudioContext; timer: number } | null>(
-    null,
-  );
-  const generation = useRef(0);
-
-  function release() {
-    generation.current++;
-    const active = resources.current;
-    resources.current = null;
-    if (!active) return;
-    window.clearInterval(active.timer);
-    for (const track of active.stream.getTracks()) {
-      track.onended = null;
-      track.stop();
-    }
-    void active.context.close().catch((closeError: unknown) => {
-      console.warn("Could not close the tuner audio context.", closeError);
-    });
-  }
-
-  useEffect(() => () => release(), []);
-
-  useEffect(() => {
-    let permission: PermissionStatus | null = null;
-    let active = true;
-    const update = () => setHasMicAccess(permission?.state === "granted");
-    void navigator.permissions
-      ?.query({ name: "microphone" as PermissionName })
-      .then((result) => {
-        if (!active) return;
-        permission = result;
-        update();
-        permission.addEventListener("change", update);
-      })
-      .catch((permissionError: unknown) => {
-        console.warn("Could not read microphone permission.", permissionError);
-      });
-    return () => {
-      active = false;
-      permission?.removeEventListener("change", update);
-    };
-  }, []);
-
-  function stop() {
-    release();
-    setStatus("idle");
+  const { status, hasMicAccess, error, start, stop } = useMicrophone(() => {
     setFrequency(null);
     setHistory([]);
-  }
+  });
+
+  useEffect(() => {
+    const onSetting = (event: Event) => {
+      const { key, value } =
+        (event as CustomEvent<{ key?: string; value?: string | null }>).detail ?? {};
+      if (key === INSTRUMENT_STORAGE_KEY) {
+        const next = value === null ? window.localStorage.getItem(key) : (value ?? null);
+        if (!isInstrumentId(next)) return;
+        setInstrument(next);
+        setHistory([]);
+      } else if (key === REFERENCE_STORAGE_KEY) {
+        const next = parseReferenceHz(value ?? window.localStorage.getItem(key));
+        referenceRef.current = next;
+        setReferenceHz(next);
+        setHistory([]);
+      }
+    };
+    window.addEventListener("podiumpanda-setting", onSetting);
+    return () => window.removeEventListener("podiumpanda-setting", onSetting);
+  }, []);
 
   function savePreference(key: string, value: string) {
+    if (account.authenticated) {
+      void account.saveSetting(key, value).then(
+        () => setStorageError(false),
+        (saveError: unknown) => {
+          console.warn("Could not save the account tuner preference.", saveError);
+          setStorageError(true);
+        },
+      );
+      return;
+    }
     try {
       window.localStorage.setItem(key, value);
       setStorageError(false);
@@ -116,89 +102,24 @@ export function Tuner() {
     savePreference(REFERENCE_STORAGE_KEY, String(clamped));
   }
 
-  async function start() {
-    setError("");
-    if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
-      setError(
-        t("Microphone access is unavailable. Use a supported browser on HTTPS or localhost."),
-      );
-      return;
-    }
-    setStatus("requesting");
-    const request = ++generation.current;
-    let stream: MediaStream | null = null;
-    let context: AudioContext | null = null;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-      });
-      setHasMicAccess(true);
-      if (request !== generation.current) {
-        stream.getTracks().forEach((track) => track.stop());
+  function startTuning() {
+    let previousNote = "";
+    const update = holdDuringSilence((detected) => {
+      setFrequency(detected);
+      if (detected === null) {
+        previousNote = "";
+        setHistory([]);
         return;
       }
-      context = new AudioContext();
-      await context.resume();
-      if (request !== generation.current) {
-        stream.getTracks().forEach((track) => track.stop());
-        await context.close();
-        return;
-      }
-      const analyser = context.createAnalyser();
-      analyser.fftSize = 8192;
-      context.createMediaStreamSource(stream).connect(analyser);
-      const sampleRate = context.sampleRate;
-      const samples = new Float32Array(analyser.fftSize);
-      let previousNote = "";
-      let lastHeard: number | null = null;
-      const timer = window.setInterval(() => {
-        analyser.getFloatTimeDomainData(samples);
-        const detected = detectPitch(samples, sampleRate);
-        if (detected === null) {
-          // Keep the last reading and graph visible for a while before clearing.
-          if (lastHeard !== null && Date.now() - lastHeard >= SILENCE_HOLD_MS) {
-            lastHeard = null;
-            previousNote = "";
-            setFrequency(null);
-            setHistory([]);
-          }
-          return;
-        }
-        lastHeard = Date.now();
-        setFrequency(detected);
-        const reading = pitchReading(detected, "concert", referenceRef.current);
-        const note = `${reading.note}${reading.octave}`;
-        const sameNote = note === previousNote;
-        setHistory((previous) => [...(sameNote ? previous : []), reading.cents].slice(-50));
-        previousNote = note;
-      }, 100);
-      resources.current = { stream, context, timer };
-      for (const track of stream.getAudioTracks()) {
-        track.onended = () => {
-          stop();
-          setError(t("The microphone stopped. Please start listening again."));
-        };
-      }
-      setStatus("listening");
-    } catch (startError) {
-      stream?.getTracks().forEach((track) => track.stop());
-      if (context && context.state !== "closed") {
-        void context.close().catch((closeError: unknown) => {
-          console.warn("Could not close the tuner audio context.", closeError);
-        });
-      }
-      if (request !== generation.current) return;
-      console.warn("Could not start the tuner microphone.", startError);
-      setStatus("idle");
-      if (startError instanceof DOMException && startError.name === "NotAllowedError") {
-        setHasMicAccess(false);
-      }
-      setError(
-        startError instanceof DOMException && startError.name === "NotAllowedError"
-          ? t("Microphone access was blocked. Allow it in your browser settings, then try again.")
-          : t("The panda couldn't hear your microphone. Check your device and try again."),
-      );
-    }
+      const reading = pitchReading(detected, "concert", referenceRef.current);
+      const note = `${reading.note}${reading.octave}`;
+      const sameNote = note === previousNote;
+      setHistory((previous) => appendSoundReading(sameNote ? previous : [], reading.cents));
+      previousNote = note;
+    });
+    void start((samples, sampleRate) =>
+      update(detectPitch(samples, sampleRate), performance.now()),
+    );
   }
 
   const reading = frequency === null ? null : pitchReading(frequency, instrument, referenceHz);
@@ -209,32 +130,7 @@ export function Tuner() {
     <AppPage app="/apps/tuner" listening={status === "listening"}>
       <section className="relative">
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-          <Button
-            size="icon-lg"
-            className={`size-12 rounded-full shadow-md ${status === "listening" ? "bg-coral text-white hover:bg-coral/85 focus-visible:ring-coral/40" : ""}`}
-            aria-label={
-              status === "requesting"
-                ? t("Waiting for microphone…")
-                : status === "listening"
-                  ? t("Stop listening")
-                  : t("Let the panda listen")
-            }
-            title={
-              status === "requesting"
-                ? t("Waiting for microphone…")
-                : status === "listening"
-                  ? t("Stop listening")
-                  : t("Let the panda listen")
-            }
-            disabled={status === "requesting"}
-            onClick={status === "listening" ? stop : () => void start()}
-          >
-            {status === "listening" ? (
-              <MicOff className="size-5" aria-hidden="true" />
-            ) : (
-              <Mic className="size-5" aria-hidden="true" />
-            )}
-          </Button>
+          <MicrophoneButton status={status} onClick={status === "listening" ? stop : startTuning} />
           <div className="flex items-center gap-1 rounded-full border bg-card/70 p-1">
             <Button
               type="button"
@@ -317,30 +213,7 @@ export function Tuner() {
               />
             )}
           </div>
-          <div
-            className="tuner-history relative mt-5 h-20 overflow-hidden rounded-2xl border bg-card/50"
-            aria-hidden="true"
-          >
-            <div className="absolute inset-x-0 top-1/2 border-t border-dashed border-primary/25" />
-            <svg
-              className="absolute inset-0 h-full w-full"
-              viewBox="0 0 100 100"
-              preserveAspectRatio="none"
-            >
-              <polyline
-                points={points}
-                fill="none"
-                stroke="var(--primary)"
-                strokeWidth="2"
-                vectorEffect="non-scaling-stroke"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </div>
-          <p className="mt-2 text-center text-xs text-muted-foreground">
-            {t("Your pitch over time")}
-          </p>
+          <SoundHistory points={points} label={t("Your pitch over time")} />
         </div>
 
         <div className="relative z-10 mt-6 rounded-2xl border bg-card/80 p-4 sm:p-5">
@@ -365,29 +238,23 @@ export function Tuner() {
           </p>
           {storageError && (
             <p role="alert" className="mt-2 text-xs text-destructive">
-              {t("Your tuner settings could not be saved on this device.")}
+              {t(
+                account.authenticated
+                  ? "Your tuner settings could not be saved to your account."
+                  : "Your tuner settings could not be saved on this device.",
+              )}
             </p>
           )}
         </div>
 
-        <div className="relative z-10 mt-6 flex flex-col items-center text-center">
-          {!hasMicAccess && (
-            <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
-              {t(
-                "The panda needs your microphone to check if you're pitch perfect. Play one sustained note and let those panda ears work!",
-              )}
-            </p>
-          )}
-          <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
-            <Sparkles size={14} aria-hidden="true" />
-            {t("Your audio stays on this device.")}
-          </p>
-          {error && (
-            <p role="alert" className="mt-3 text-sm text-destructive">
-              {error}
-            </p>
-          )}
-        </div>
+        <MicrophoneNotice
+          hint={
+            hasMicAccess
+              ? ""
+              : "The panda needs your microphone to check if you're pitch perfect. Play one sustained note and let those panda ears work!"
+          }
+          error={error}
+        />
       </section>
     </AppPage>
   );

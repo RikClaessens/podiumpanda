@@ -2,6 +2,7 @@ type AppDefinition = {
   to:
     | "/apps/metronome"
     | "/apps/tuner"
+    | "/apps/decibel-meter"
     | "/apps/tone-generator"
     | "/apps/transposition"
     | "/apps/click-track"
@@ -15,6 +16,10 @@ export const apps = [
   {
     to: "/apps/tuner",
     name: "Tuner",
+  },
+  {
+    to: "/apps/decibel-meter",
+    name: "Decibel meter",
   },
   {
     to: "/apps/metronome",

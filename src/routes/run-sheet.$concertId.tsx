@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, ChevronLeft, ChevronRight, LayoutGrid, ListMusic } from "lucide-react";
@@ -11,6 +11,8 @@ import { Button } from "../components/ui/button";
 import { MediaPlayer } from "../components/media-player";
 import { ApiError, getRunSheet } from "../lib/api";
 import { useLanguage } from "../lib/language";
+import { useAccount } from "../lib/account";
+import { accountShortcutForConcert, saveAccountShortcut } from "../lib/account-shortcuts";
 
 const Floorplans = lazy(() => import("../components/floorplans"));
 
@@ -22,7 +24,11 @@ export const Route = createFileRoute("/run-sheet/$concertId")({
 function RunSheetPage() {
   const { concertId } = Route.useParams();
   const { t, dynamic } = useLanguage();
+  const account = useAccount();
+  const { authenticated, mutate } = account;
   const [key] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get("key"));
+  const savedAccountShortcut = useRef("");
+  const [shortcutError, setShortcutError] = useState("");
   const [view] = useState(() => new URLSearchParams(window.location.search).get("view"));
   const [selectedPlanId, setSelectedPlanId] = useState(() =>
     new URLSearchParams(window.location.search).get("plan"),
@@ -35,6 +41,32 @@ function RunSheetPage() {
     refetchIntervalInBackground: false,
     retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
   });
+  useEffect(() => {
+    if (!authenticated) {
+      savedAccountShortcut.current = "";
+      return;
+    }
+    if (!query.data || !key) return;
+    const signature = `${concertId}:${key}:${query.data.title}:concert-read-only`;
+    if (savedAccountShortcut.current === signature) return;
+    savedAccountShortcut.current = signature;
+    void saveAccountShortcut(
+      { mutate },
+      accountShortcutForConcert(
+        {
+          id: concertId,
+          key,
+          title: query.data.title,
+          visitedAt: new Date().toISOString(),
+        },
+        "concert-read-only",
+      ),
+    ).catch((error: unknown) => {
+      console.warn("Could not save the read-only concert shortcut to the account.", error);
+      savedAccountShortcut.current = "";
+      setShortcutError("Could not save your concert shortcut to your account.");
+    });
+  }, [authenticated, concertId, key, mutate, query.data]);
   if (!key || !z.uuid().safeParse(concertId).success)
     return (
       <main className="mx-auto max-w-xl p-8" role="alert">
@@ -59,6 +91,14 @@ function RunSheetPage() {
       {query.error && (
         <p role="alert" className="mx-auto max-w-4xl px-4 pt-4 text-destructive print:hidden">
           {t("Updates disconnected. Your view may be out of date.")}
+        </p>
+      )}
+      {shortcutError && (
+        <p
+          role="alert"
+          className="mx-auto max-w-4xl px-4 pt-4 text-sm text-destructive print:hidden"
+        >
+          {t(shortcutError)}
         </p>
       )}
       {view === "run-sheet" ? (
@@ -145,46 +185,71 @@ export function SharedSetlist({
   const plans = ofKind(data, "floorplan");
   if (!entries.length) return <p>{t("No pieces yet.")}</p>;
   return (
-    <ol className="space-y-3">
-      {entries.map((entry, index) => (
-        <li key={entry.id} className="panel space-y-3">
-          <h2 className="font-semibold break-words">
-            {index + 1}. {entry.title}
-          </h2>
-          {entry.durationMinutes > 0 && (
-            <p className="text-sm text-muted-foreground">{entry.durationMinutes} min</p>
-          )}
-          {entry.notes && <p className="whitespace-pre-wrap break-words text-sm">{entry.notes}</p>}
-          {entry.mediaUrl && <MediaPlayer id={entry.id} url={entry.mediaUrl} />}
-          {entry.floorplanId && plans.some((plan) => plan.id === entry.floorplanId) && (
-            <a
-              className="block text-sm text-primary underline"
-              href={link(concertId, sharingKey, "floorplans", entry.floorplanId)}
-            >
-              {t("Floorplan")}: {plans.find((plan) => plan.id === entry.floorplanId)?.name}
-            </a>
-          )}
-          {parts
-            .filter((part) => part.entryId === entry.id)
-            .map((part) => (
-              <div key={part.id} className="rounded-md border p-2 text-sm">
-                <p className="font-medium break-words">{part.name}</p>
-                {part.notes && <p className="whitespace-pre-wrap break-words">{part.notes}</p>}
-                <p className="text-muted-foreground break-words">
-                  {players
-                    .filter((player) =>
-                      assignments.some(
-                        (assignment) =>
-                          assignment.partId === part.id && assignment.playerId === player.id,
-                      ),
-                    )
-                    .map((player) => player.name)
-                    .join(", ")}
-                </p>
+    <ol className="space-y-2">
+      {entries.map((entry, index) => {
+        const entryParts = parts.filter((part) => part.entryId === entry.id);
+        return (
+          <li key={entry.id} className="piece-card space-y-2 rounded-xl border bg-card p-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="min-w-0 font-semibold break-words">
+                {index + 1}. {entry.title}
+              </h2>
+              {entry.durationMinutes > 0 && (
+                <span className="shrink-0 text-sm text-muted-foreground">
+                  {entry.durationMinutes} min
+                </span>
+              )}
+            </div>
+            {entry.notes && (
+              <p className="whitespace-pre-wrap break-words text-sm">{entry.notes}</p>
+            )}
+            {entry.mediaUrl && <MediaPlayer id={entry.id} url={entry.mediaUrl} />}
+            {entry.floorplanId && plans.some((plan) => plan.id === entry.floorplanId) && (
+              <a
+                className="block text-sm text-primary underline"
+                href={link(concertId, sharingKey, "floorplans", entry.floorplanId)}
+              >
+                {t("Floorplan")}: {plans.find((plan) => plan.id === entry.floorplanId)?.name}
+              </a>
+            )}
+            {entryParts.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {entryParts.map((part) => {
+                  const assignedPlayers = players.filter((player) =>
+                    assignments.some(
+                      (assignment) =>
+                        assignment.partId === part.id && assignment.playerId === player.id,
+                    ),
+                  );
+                  return (
+                    <div
+                      key={part.id}
+                      className="max-w-full rounded-lg border px-2 py-1 text-sm dark:border-[#705b84] dark:bg-[#4b3560]"
+                    >
+                      <p className="break-words">
+                        {part.name}
+                        {assignedPlayers.length > 0 && (
+                          <span className="text-muted-foreground">
+                            {" · "}
+                            <strong className="font-bold">
+                              {assignedPlayers.map((player) => player.name).join(", ")}
+                            </strong>
+                          </span>
+                        )}
+                      </p>
+                      {part.notes && (
+                        <p className="whitespace-pre-wrap break-words text-muted-foreground">
+                          {part.notes}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            ))}
-        </li>
-      ))}
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }

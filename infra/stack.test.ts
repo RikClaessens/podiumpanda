@@ -7,6 +7,157 @@ import { FeedbackIdentityStack } from "./feedback";
 import { PodiumPandaStack } from "./stack";
 
 describe("serverless deployment", () => {
+  it("provisions isolated account resources without changing shared-link routes", () => {
+    const app = new App();
+    const env = { account: "123456789012", region: "eu-west-1" };
+    const identity = new FeedbackIdentityStack(app, "Feedback", { env });
+    const stack = new PodiumPandaStack(app, "Test", { stage: "dev", env });
+    Template.fromStack(identity).hasResourceProperties("AWS::SES::EmailIdentity", {
+      EmailIdentity: "podiumpanda.com",
+    });
+    const identityTemplate = Template.fromStack(identity);
+    identityTemplate.resourceCountIs("AWS::Route53::RecordSet", 3);
+    identityTemplate.hasResourceProperties("AWS::Route53::RecordSet", {
+      HostedZoneName: "podiumpanda.com.",
+      Type: "CNAME",
+      TTL: "300",
+      Name: Match.anyValue(),
+      ResourceRecords: [Match.anyValue()],
+    });
+    const template = Template.fromStack(stack);
+    template.hasResource("AWS::Cognito::UserPool", {
+      DeletionPolicy: "Retain",
+      Properties: Match.objectLike({
+        UsernameAttributes: ["email"],
+        AutoVerifiedAttributes: ["email"],
+        AdminCreateUserConfig: { AllowAdminCreateUserOnly: true },
+        EmailConfiguration: Match.objectLike({ EmailSendingAccount: "DEVELOPER" }),
+        LambdaConfig: { CustomMessage: Match.anyValue() },
+      }),
+    });
+    template.hasResourceProperties("AWS::Cognito::UserPoolClient", {
+      GenerateSecret: false,
+      PreventUserExistenceErrors: "ENABLED",
+    });
+    template.hasResourceProperties("AWS::Lambda::Permission", {
+      Action: "lambda:InvokeFunction",
+      Principal: "cognito-idp.amazonaws.com",
+      SourceArn: Match.anyValue(),
+    });
+    template.hasResource("AWS::S3::Bucket", {
+      DeletionPolicy: "Retain",
+      Properties: Match.objectLike({
+        BucketName: "podiumpanda-drafts-dev-123456789012-eu-west-1",
+        VersioningConfiguration: { Status: "Enabled" },
+        PublicAccessBlockConfiguration: {
+          BlockPublicAcls: true,
+          BlockPublicPolicy: true,
+          IgnorePublicAcls: true,
+          RestrictPublicBuckets: true,
+        },
+        BucketEncryption: Match.anyValue(),
+        CorsConfiguration: {
+          CorsRules: [
+            Match.objectLike({
+              AllowedHeaders: ["content-type"],
+              AllowedMethods: ["GET", "POST"],
+              AllowedOrigins: [Match.anyValue(), "http://localhost:3000"],
+            }),
+          ],
+        },
+        LifecycleConfiguration: {
+          Rules: [
+            Match.objectLike({
+              Prefix: "staged/",
+              ExpirationInDays: 1,
+              NoncurrentVersionExpiration: { NoncurrentDays: 1 },
+            }),
+          ],
+        },
+      }),
+    });
+    template.hasResourceProperties("AWS::ApiGatewayV2::Route", {
+      RouteKey: "ANY /api/{proxy+}",
+    });
+    template.hasResourceProperties("AWS::IAM::Policy", {
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Action: ["s3:GetObject", "s3:PutObject"],
+            Resource: "arn:aws:s3:::podiumpanda-drafts-dev-123456789012-eu-west-1/staged/*",
+          }),
+        ]),
+      },
+    });
+    template.hasResourceProperties("AWS::IAM::Policy", {
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Action: ["s3:GetObject", "s3:PutObject"],
+            Resource: "arn:aws:s3:::podiumpanda-drafts-dev-123456789012-eu-west-1/drafts/*",
+          }),
+        ]),
+      },
+    });
+    const policies = JSON.stringify(
+      template.findResources("AWS::CloudFront::ResponseHeadersPolicy"),
+    );
+    expect(policies).toContain(
+      "https://podiumpanda-drafts-dev-123456789012-eu-west-1.s3.eu-west-1.amazonaws.com",
+    );
+  });
+
+  it("only enables account self-registration when explicitly requested", () => {
+    const app = new App();
+    const stack = new PodiumPandaStack(app, "Test", {
+      stage: "dev",
+      accountsEnabled: true,
+      accountDevOrigin: "https://example.cloudfront.net",
+      env: { account: "123456789012", region: "eu-west-1" },
+    });
+
+    Template.fromStack(stack).hasResourceProperties("AWS::Cognito::UserPool", {
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: false },
+    });
+  });
+
+  it("requires a deployed origin when enabling account registration in dev", () => {
+    const app = new App();
+    expect(
+      () =>
+        new PodiumPandaStack(app, "Test", {
+          stage: "dev",
+          accountsEnabled: true,
+          env: { account: "123456789012", region: "eu-west-1" },
+        }),
+    ).toThrow("accountDevOrigin must be configured");
+  });
+
+  it("restricts development account origins to explicitly configured HTTPS origins", () => {
+    const app = new App();
+    const env = { account: "123456789012", region: "eu-west-1" };
+    const stack = new PodiumPandaStack(app, "Origin", {
+      stage: "dev",
+      env,
+      accountDevOrigin: "https://example.cloudfront.net",
+    });
+    Template.fromStack(stack).hasResourceProperties("AWS::Lambda::Function", {
+      Environment: {
+        Variables: Match.objectLike({
+          ACCOUNT_ALLOWED_ORIGINS: "http://localhost:3000,https://example.cloudfront.net",
+        }),
+      },
+    });
+    expect(
+      () =>
+        new PodiumPandaStack(app, "BadOrigin", {
+          stage: "dev",
+          env,
+          accountDevOrigin: "http://example.cloudfront.net",
+        }),
+    ).toThrow("exact HTTPS origin");
+  });
+
   it("verifies the feedback address in SES and lets only the backend send from it, throttled", () => {
     const app = new App();
     const env = { account: "123456789012", region: "eu-west-1" };
@@ -18,7 +169,12 @@ describe("serverless deployment", () => {
     const template = Template.fromStack(stack);
     template.hasResourceProperties("AWS::Lambda::Function", {
       Runtime: "nodejs26.x",
-      Environment: { Variables: Match.objectLike({ FEEDBACK_EMAIL: "hello@huskey.nl" }) },
+      Environment: {
+        Variables: Match.objectLike({
+          FEEDBACK_EMAIL: "hello@huskey.nl",
+          ACCOUNT_ALLOWED_ORIGINS: "http://localhost:3000",
+        }),
+      },
     });
     template.hasResourceProperties("AWS::IAM::Policy", {
       PolicyDocument: {
@@ -31,10 +187,145 @@ describe("serverless deployment", () => {
       },
     });
     template.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "POST /api/feedback" });
+    template.resourceCountIs("AWS::SQS::Queue", 2);
+    template.hasResourceProperties("AWS::SQS::Queue", {
+      VisibilityTimeout: 5400,
+      RedrivePolicy: Match.objectLike({
+        maxReceiveCount: 5,
+        deadLetterTargetArn: Match.anyValue(),
+      }),
+    });
+    template.hasResourceProperties("AWS::Lambda::Function", {
+      Timeout: 900,
+      Environment: {
+        Variables: Match.objectLike({
+          TABLE_NAME: Match.anyValue(),
+          DRAFT_BUCKET: "podiumpanda-drafts-dev-123456789012-eu-west-1",
+          USER_POOL_ID: Match.anyValue(),
+        }),
+      },
+    });
+    template.hasResourceProperties("AWS::Lambda::EventSourceMapping", {
+      BatchSize: 1,
+      FunctionResponseTypes: ["ReportBatchItemFailures"],
+      EventSourceArn: Match.anyValue(),
+    });
+    template.hasResourceProperties("AWS::IAM::Policy", {
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Action: Match.arrayWith([
+              "dynamodb:GetItem",
+              "dynamodb:Query",
+              "dynamodb:UpdateItem",
+              "dynamodb:BatchWriteItem",
+              "dynamodb:TransactWriteItems",
+            ]),
+            Condition: {
+              "ForAllValues:StringLike": {
+                "dynamodb:LeadingKeys": ["ACCOUNT#*", "SESSION#*", "DELETION#*"],
+              },
+            },
+          }),
+        ]),
+      },
+    });
     template.hasResourceProperties("AWS::ApiGatewayV2::Stage", {
       RouteSettings: Match.objectLike({
         "POST /api/feedback": { ThrottlingBurstLimit: 3, ThrottlingRateLimit: 1 },
+        "POST /api/auth/register": { ThrottlingBurstLimit: 3, ThrottlingRateLimit: 1 },
+        "POST /api/auth/confirm": { ThrottlingBurstLimit: 3, ThrottlingRateLimit: 1 },
+        "POST /api/auth/resend": { ThrottlingBurstLimit: 3, ThrottlingRateLimit: 1 },
+        "POST /api/auth/sign-in": { ThrottlingBurstLimit: 3, ThrottlingRateLimit: 1 },
+        "POST /api/auth/sign-out": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 },
+        "POST /api/auth/password-reset": { ThrottlingBurstLimit: 3, ThrottlingRateLimit: 1 },
+        "POST /api/auth/password-reset/confirm": {
+          ThrottlingBurstLimit: 3,
+          ThrottlingRateLimit: 1,
+        },
+        "POST /api/anonymous/owners": { ThrottlingBurstLimit: 3, ThrottlingRateLimit: 1 },
+        "POST /api/me/deletion": { ThrottlingBurstLimit: 3, ThrottlingRateLimit: 1 },
+        "GET /api/account-deletions/{jobId}": {
+          ThrottlingBurstLimit: 10,
+          ThrottlingRateLimit: 3,
+        },
+        "POST /api/account-deletions/{jobId}/retry": {
+          ThrottlingBurstLimit: 3,
+          ThrottlingRateLimit: 1,
+        },
+        "POST /api/me/import": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 },
+        "POST /api/me/drafts/{kind}/staging": { ThrottlingBurstLimit: 20, ThrottlingRateLimit: 5 },
+        "GET /api/me/drafts/{kind}/staging/{stagingId}": {
+          ThrottlingBurstLimit: 50,
+          ThrottlingRateLimit: 10,
+        },
+        "POST /api/me/drafts/{kind}/staging/{stagingId}/validate": {
+          ThrottlingBurstLimit: 20,
+          ThrottlingRateLimit: 5,
+        },
+        "POST /api/me/drafts/{kind}/staging/{stagingId}/commit": {
+          ThrottlingBurstLimit: 20,
+          ThrottlingRateLimit: 5,
+        },
+        "GET /api/me/drafts/{kind}": { ThrottlingBurstLimit: 50, ThrottlingRateLimit: 10 },
+        "POST /api/anonymous/owners/{ownerId}/drafts/{kind}/staging": {
+          ThrottlingBurstLimit: 3,
+          ThrottlingRateLimit: 1,
+        },
+        "GET /api/anonymous/owners/{ownerId}/drafts/{kind}/staging/{stagingId}": {
+          ThrottlingBurstLimit: 20,
+          ThrottlingRateLimit: 5,
+        },
+        "GET /api/anonymous/owners/{ownerId}/drafts/{kind}": {
+          ThrottlingBurstLimit: 20,
+          ThrottlingRateLimit: 5,
+        },
+        "POST /api/anonymous/owners/{ownerId}/drafts/{kind}/staging/{stagingId}/validate": {
+          ThrottlingBurstLimit: 3,
+          ThrottlingRateLimit: 1,
+        },
+        "POST /api/anonymous/owners/{ownerId}/drafts/{kind}/staging/{stagingId}/commit": {
+          ThrottlingBurstLimit: 3,
+          ThrottlingRateLimit: 1,
+        },
       }),
+    });
+    template.hasResourceProperties("AWS::ApiGatewayV2::Route", {
+      RouteKey: "POST /api/anonymous/owners",
+    });
+    template.hasResourceProperties("AWS::ApiGatewayV2::Route", {
+      RouteKey: "POST /api/me/import",
+    });
+    template.hasResourceProperties("AWS::ApiGatewayV2::Route", {
+      RouteKey: "POST /api/me/deletion",
+    });
+    template.hasResourceProperties("AWS::ApiGatewayV2::Route", {
+      RouteKey: "GET /api/account-deletions/{jobId}",
+    });
+    template.hasResourceProperties("AWS::ApiGatewayV2::Route", {
+      RouteKey: "POST /api/account-deletions/{jobId}/retry",
+    });
+    template.hasResourceProperties("AWS::ApiGatewayV2::Route", {
+      RouteKey: "POST /api/me/drafts/{kind}/staging",
+    });
+    template.hasResourceProperties("AWS::ApiGatewayV2::Route", {
+      RouteKey: "GET /api/anonymous/owners/{ownerId}/drafts/{kind}/staging/{stagingId}",
+    });
+    template.hasResourceProperties("AWS::ApiGatewayV2::Route", {
+      RouteKey: "POST /api/anonymous/owners/{ownerId}/drafts/{kind}/staging/{stagingId}/commit",
+    });
+    template.hasResourceProperties("AWS::ApiGatewayV2::Route", {
+      RouteKey: "POST /api/auth/password-reset/confirm",
+    });
+    template.hasResourceProperties("AWS::IAM::Policy", {
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Action: "cognito-idp:AdminGetUser",
+            Resource: { "Fn::GetAtt": [Match.stringLikeRegexp("Accounts"), "Arn"] },
+          }),
+        ]),
+      },
     });
   });
   it("keeps S3 private, retains recoverable data and isolates uncached authenticated backend requests", () => {
@@ -55,7 +346,10 @@ describe("serverless deployment", () => {
     template.hasResource("AWS::DynamoDB::Table", {
       DeletionPolicy: "Retain",
       Properties: Match.objectLike({
-        PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true },
+        PointInTimeRecoverySpecification: {
+          PointInTimeRecoveryEnabled: true,
+          RecoveryPeriodInDays: 7,
+        },
       }),
     });
     template.hasResourceProperties("AWS::CloudFront::Distribution", {
@@ -177,6 +471,21 @@ describe("serverless deployment", () => {
     });
     const cert = Template.fromStack(certificate);
     const prod = Template.fromStack(stack);
+    prod.hasResourceProperties("AWS::Lambda::Function", {
+      Environment: {
+        Variables: Match.objectLike({ ACCOUNT_ALLOWED_ORIGINS: "https://podiumpanda.com" }),
+      },
+    });
+    prod.hasResourceProperties("AWS::S3::Bucket", {
+      BucketName: "podiumpanda-drafts-prod-123456789012-eu-west-1",
+      CorsConfiguration: {
+        CorsRules: [
+          Match.objectLike({
+            AllowedOrigins: ["https://podiumpanda.com"],
+          }),
+        ],
+      },
+    });
     expect(cert.findResources("AWS::Route53::HostedZone")).toEqual({});
     expect(prod.findResources("AWS::Route53::HostedZone")).toEqual({});
     cert.hasResourceProperties("AWS::CertificateManager::Certificate", {

@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLanguage } from "../lib/language";
+import { useAccount } from "../lib/account";
 import {
   CLICK_SOUND_STORAGE_KEY,
   DEFAULT_CLICK_SOUND,
@@ -21,10 +22,30 @@ function savedSound(): ClickSound {
 }
 
 export function useClickSound() {
+  const account = useAccount();
   const [sound, setSound] = useState<ClickSound>(savedSound);
   const [saveFailed, setSaveFailed] = useState(false);
+  useEffect(() => {
+    const onSetting = (event: Event) => {
+      const { key, value } =
+        (event as CustomEvent<{ key?: string; value?: string | null }>).detail ?? {};
+      if (key === CLICK_SOUND_STORAGE_KEY) setSound(isClickSound(value) ? value : savedSound());
+    };
+    window.addEventListener("podiumpanda-setting", onSetting);
+    return () => window.removeEventListener("podiumpanda-setting", onSetting);
+  }, []);
   function change(next: ClickSound) {
     setSound(next);
+    if (account.authenticated) {
+      void account.saveSetting(CLICK_SOUND_STORAGE_KEY, next).then(
+        () => setSaveFailed(false),
+        (error: unknown) => {
+          console.warn("Could not save the account click sound.", error);
+          setSaveFailed(true);
+        },
+      );
+      return;
+    }
     try {
       window.localStorage.setItem(CLICK_SOUND_STORAGE_KEY, next);
       setSaveFailed(false);
@@ -48,6 +69,7 @@ export function ClickSoundPicker({
   className?: string;
 }) {
   const { t } = useLanguage();
+  const account = useAccount();
   return (
     <div className={`field ${className ?? ""}`}>
       <label htmlFor="click-sound">{t("Click sound")}</label>
@@ -64,7 +86,11 @@ export function ClickSoundPicker({
       />
       {saveFailed && (
         <p role="alert" className="text-xs text-destructive">
-          {t("Your sound choice could not be saved on this device.")}
+          {t(
+            account.authenticated
+              ? "Your sound choice could not be saved to your account."
+              : "Your sound choice could not be saved on this device.",
+          )}
         </p>
       )}
     </div>

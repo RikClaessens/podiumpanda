@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLanguage } from "../lib/language";
 import { ofKind, applyCommand, commandSchema, type Edit, type Snapshot } from "../../shared/model";
@@ -8,6 +8,8 @@ import { Picker } from "./picker";
 import { PandaLoading } from "./panda-loading";
 import { recentGroups } from "../lib/local";
 import { editConcert, getConcert, getGroup } from "../lib/api";
+import { useAccount } from "../lib/account";
+import { AccountDraftClient, type DraftScope } from "../lib/account-drafts";
 import {
   createStandaloneFloorplanSnapshot,
   floorplanEditsForConcert,
@@ -20,7 +22,18 @@ const Floorplans = lazy(() => import("./floorplans"));
 
 export function StagePlanner() {
   const { t, dynamic } = useLanguage();
+  const account = useAccount();
   const queryClient = useQueryClient();
+  const draftScope = account.authenticated ? "account" : "anonymous";
+  const draftScopeRef = useRef<DraftScope>(draftScope);
+  const draftSaveLock = useRef(false);
+  const draftClient = useMemo(
+    () =>
+      new AccountDraftClient({
+        account: { read: account.read, mutate: account.mutate },
+      }),
+    [account.read, account.mutate],
+  );
   const [initial] = useState(() => {
     try {
       const saved = window.localStorage.getItem(STANDALONE_FLOORPLAN_STORAGE_KEY);
@@ -41,13 +54,19 @@ export function StagePlanner() {
     }
   });
   const [snapshot, setSnapshot] = useState<Snapshot>(initial.snapshot);
-  const [savedDraft, setSavedDraft] = useState(initial.savedDraft);
   const [error, setError] = useState(initial.error);
   const [selectedFloorplan, setSelectedFloorplan] = useState<string | null>(null);
   const [selectedGroup, setSelectedGroup] = useState("");
   const [selectedConcert, setSelectedConcert] = useState("");
   const [selectedSourceFloorplan, setSelectedSourceFloorplan] = useState("");
   const [saving, setSaving] = useState(false);
+  const [draftSaving, setDraftSaving] = useState(false);
+  const [loadedScope, setLoadedScope] = useState<DraftScope | null>(null);
+  const [pendingMigrationScope, setPendingMigrationScope] = useState<DraftScope | null>(null);
+  const draftReady = !account.loading && loadedScope === draftScope;
+  const migrationPending = pendingMigrationScope === draftScope;
+  const [refreshPrompt, setRefreshPrompt] = useState(false);
+  const [editorVersion, setEditorVersion] = useState(0);
   const [saveMessage, setSaveMessage] = useState("");
   const [loadMessage, setLoadMessage] = useState("");
   const [savedGroupData] = useState(() => {
@@ -63,6 +82,62 @@ export function StagePlanner() {
     }
   });
   const groups = savedGroupData.groups;
+  useEffect(() => {
+    draftScopeRef.current = draftScope;
+  }, [draftScope]);
+  useEffect(() => {
+    if (account.loading) return;
+    let active = true;
+    void (async () => {
+      try {
+        const canonical = await draftClient.load("stage-plan", draftScope);
+        if (!active) return;
+        if (canonical) {
+          setSnapshot(canonical.snapshot);
+          setPendingMigrationScope(null);
+          setEditorVersion((version) => version + 1);
+        } else if (draftScope === "anonymous" && initial.savedDraft) {
+          setPendingMigrationScope(draftScope);
+          try {
+            await draftClient.save("stage-plan", initial.snapshot, draftScope);
+            if (!active) return;
+            setSnapshot(initial.snapshot);
+            setPendingMigrationScope(null);
+          } catch (failure) {
+            if (!active) return;
+            setSnapshot(initial.snapshot);
+            setError(
+              failure instanceof Error
+                ? failure.message
+                : "Could not migrate your saved stage plan.",
+            );
+          }
+        } else {
+          setSnapshot(createStandaloneFloorplanSnapshot());
+          setPendingMigrationScope(null);
+          setEditorVersion((version) => version + 1);
+        }
+      } catch (failure) {
+        if (!active) return;
+        setError(
+          failure instanceof Error ? failure.message : "Could not load your saved stage plan.",
+        );
+        if (draftScope === "anonymous" && initial.savedDraft) {
+          setSnapshot(initial.snapshot);
+          setPendingMigrationScope(draftScope);
+        } else {
+          setSnapshot(createStandaloneFloorplanSnapshot());
+          setPendingMigrationScope(null);
+          setEditorVersion((version) => version + 1);
+        }
+      } finally {
+        if (active) setLoadedScope(draftScope);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [account.loading, draftClient, draftScope, initial]);
   const selectedShortcut = groups.find((group) => group.id === selectedGroup);
   const groupQuery = useQuery({
     queryKey: ["stage-planner-group", selectedShortcut?.id, selectedShortcut?.key],
@@ -88,8 +163,8 @@ export function StagePlanner() {
       ? selectedFloorplan
       : ofKind(snapshot, "floorplan")[0]?.id;
 
-  function persistLocalEdits(edits: Edit[]) {
-    if (saving) return false;
+  async function persistLocalEdits(edits: Edit[]) {
+    if (saving || !draftReady || draftSaveLock.current) return false;
     setError("");
     try {
       let next = snapshot;
@@ -100,12 +175,14 @@ export function StagePlanner() {
         });
         next = applyCommand(next, command);
       }
-      window.localStorage.setItem(
-        STANDALONE_FLOORPLAN_STORAGE_KEY,
-        JSON.stringify({ snapshot: next }),
-      );
-      setSnapshot(next);
-      setSavedDraft(true);
+      draftSaveLock.current = true;
+      setDraftSaving(true);
+      const savingScope = draftScope;
+      await draftClient.save("stage-plan", next, savingScope);
+      if (draftScopeRef.current === savingScope) {
+        setSnapshot(next);
+        setPendingMigrationScope(null);
+      }
       return true;
     } catch (editError) {
       console.warn("Could not save the standalone floorplan draft.", editError);
@@ -115,6 +192,9 @@ export function StagePlanner() {
           : "Could not save the standalone floorplan draft.",
       );
       return false;
+    } finally {
+      draftSaveLock.current = false;
+      setDraftSaving(false);
     }
   }
 
@@ -122,14 +202,41 @@ export function StagePlanner() {
     return persistLocalEdits([edit]);
   }
 
-  function loadFromConcert() {
+  async function refreshDraft() {
+    if (draftSaving || draftSaveLock.current) return;
+    setDraftSaving(true);
+    setError("");
+    try {
+      const canonical = await draftClient.load("stage-plan", draftScope);
+      setSnapshot(
+        canonical?.snapshot ??
+          (draftScope === "anonymous" && initial.savedDraft
+            ? initial.snapshot
+            : createStandaloneFloorplanSnapshot()),
+      );
+      setEditorVersion((version) => version + 1);
+      setSelectedFloorplan(null);
+      setRefreshPrompt(false);
+    } catch (failure) {
+      setError(
+        failure instanceof Error
+          ? dynamic(failure.message)
+          : t("Could not load your saved stage plan."),
+      );
+    } finally {
+      setDraftSaving(false);
+    }
+  }
+
+  async function loadFromConcert() {
     const source = concertQuery.data;
     if (!source || !sourceFloorplanId || saving) return;
     setLoadMessage("");
     try {
       const imported = floorplanEditsForStandalone(source, sourceFloorplanId);
-      if (persistLocalEdits(imported.edits)) {
+      if (await persistLocalEdits(imported.edits)) {
         setSelectedFloorplan(imported.floorplanId);
+        setEditorVersion((version) => version + 1);
         setLoadMessage(t("Floorplan loaded from {concert}.", { concert: source.concert.title }));
       }
     } catch (loadError) {
@@ -193,10 +300,42 @@ export function StagePlanner() {
             })}
           </div>
         )}
+        {!draftReady && (
+          <p className="text-sm text-muted-foreground">{t("Loading your stage plan…")}</p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!draftReady || draftSaving || saving}
+            onClick={() => setRefreshPrompt(true)}
+          >
+            {t("Refresh saved draft")}
+          </Button>
+          {refreshPrompt && (
+            <>
+              <span className="text-sm text-muted-foreground">
+                {t("Refreshing replaces the open editor and any unsaved form.")}
+              </span>
+              <Button type="button" disabled={draftSaving} onClick={() => void refreshDraft()}>
+                {t("Confirm refresh")}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={draftSaving}
+                onClick={() => setRefreshPrompt(false)}
+              >
+                {t("Cancel")}
+              </Button>
+            </>
+          )}
+        </div>
         <Suspense fallback={<PandaLoading label={t("Loading floorplan editor…")} />}>
           <Floorplans
+            key={editorVersion}
             snapshot={snapshot}
-            busy={saving}
+            busy={saving || !draftReady || draftSaving}
             onEdit={onLocalEdit}
             onPlanChange={setSelectedFloorplan}
             selectedPlanId={selectedFloorplan}
@@ -207,11 +346,33 @@ export function StagePlanner() {
           <div>
             <h2 className="section-title">{t("Concert floorplans")}</h2>
             <p className="text-sm text-muted-foreground">
-              {savedDraft
-                ? t("Your standalone floorplans are saved on this device.")
-                : t("Your standalone floorplans are saved on this device as you edit.")}
+              {draftScope === "anonymous"
+                ? t(
+                    "Anonymous drafts are saved online for this browser. Clearing browser storage or losing this device makes them inaccessible; sign in to use drafts across devices.",
+                  )
+                : t("Your stage plan draft is saved to your account online.")}
             </p>
           </div>
+          {migrationPending && (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm text-muted-foreground">
+                {t(
+                  "Your previous local stage plan is still on this device and could not be uploaded.",
+                )}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={draftSaving}
+                onClick={() => void persistLocalEdits([]).then((saved) => saved && setError(""))}
+              >
+                {draftSaving ? t("Saving…") : t("Retry upload")}
+              </Button>
+            </div>
+          )}
+          {!draftReady && (
+            <p className="text-sm text-muted-foreground">{t("Loading your stage plan…")}</p>
+          )}
           {groups.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {t("Open a group on this device to save a floorplan to one of its concerts.")}
@@ -309,7 +470,7 @@ export function StagePlanner() {
                     type="button"
                     variant="outline"
                     disabled={!sourceFloorplanId || saving}
-                    onClick={loadFromConcert}
+                    onClick={() => void loadFromConcert()}
                   >
                     {t("Load floorplan")}
                   </Button>

@@ -3,11 +3,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { GroupCards } from "../components/group-cards";
 import { useLanguage } from "../lib/language";
 import { recentGroups } from "../lib/local";
+import { useAccount } from "../lib/account";
+import { useAccountShortcuts } from "../lib/account-data";
 
 export const Route = createFileRoute("/groups")({ component: GroupsPage, ssr: false });
 
 function GroupsPage() {
   const { t, dynamic } = useLanguage();
+  const account = useAccount();
+  const saved = useAccountShortcuts();
   const [initial] = useState(() => {
     try {
       return { groups: recentGroups(), error: "" };
@@ -28,12 +32,31 @@ function GroupsPage() {
         </p>
       ) : (
         <>
-          {initial.groups.length === 0 && (
+          {account.authenticated && saved.loading && (
+            <p className="text-sm text-muted-foreground">{t("Loading your saved shortcuts…")}</p>
+          )}
+          {(account.authenticated
+            ? saved.shortcuts.filter((item) => item.kind === "group")
+            : initial.groups
+          ).length === 0 && (
             <p className="text-muted-foreground">
               {t("Create a group, or open a group link you received.")}
             </p>
           )}
-          <GroupCards groups={initial.groups} />
+          <GroupCards
+            groups={
+              account.authenticated
+                ? saved.shortcuts
+                    .filter((item) => item.kind === "group")
+                    .map(({ kind: _kind, ...group }) => group)
+                : initial.groups
+            }
+          />
+          {saved.error && (
+            <p role="alert" className="text-sm text-destructive">
+              {dynamic(saved.error)}
+            </p>
+          )}
         </>
       )}
     </main>

@@ -35,6 +35,16 @@ const animatedIcons: Record<AppPath, ReactNode> = {
       </g>
     </svg>
   ),
+  "/apps/decibel-meter": (
+    <svg {...svgProps}>
+      <path d="M8 25h9l10-9v32l-10-9H8z" />
+      <path d="M34 25a10 10 0 0 1 0 14" className="app-icon-volume-wave" />
+      <path
+        d="M43 19a18 18 0 0 1 0 26"
+        className="app-icon-volume-wave app-icon-volume-wave-outer"
+      />
+    </svg>
+  ),
   "/apps/tone-generator": (
     <svg {...svgProps}>
       <g className="app-icon-wave">

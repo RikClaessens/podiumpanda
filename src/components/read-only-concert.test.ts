@@ -45,6 +45,7 @@ describe("read-only setlist", () => {
       "Overture",
       "Piece details",
       "Violin 1",
+      "Violin 2",
       "Part details",
       "Alex",
       "https://example.com/music",
@@ -55,6 +56,8 @@ describe("read-only setlist", () => {
     expect(markup).toContain("view=floorplans");
     expect(markup).toContain("#key=test-key");
     expect(markup).not.toContain("Edit");
+    expect(markup).toContain('class="flex flex-wrap gap-2"');
+    expect(markup).toContain("rounded-lg border px-2 py-1 text-sm");
   });
 
   it("shows an empty state without any pieces", () => {

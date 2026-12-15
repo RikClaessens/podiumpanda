@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Minus, Pause, Play, Plus } from "lucide-react";
 import { useLanguage } from "../lib/language";
+import { useAccount } from "../lib/account";
 import {
   DEFAULT_REFERENCE_HZ,
   INSTRUMENT_STORAGE_KEY,
@@ -42,6 +43,7 @@ function updateAudio(audio: AudioResources, settings: ToneSettings) {
 
 export function ToneGenerator() {
   const { t } = useLanguage();
+  const account = useAccount();
   const [initial] = useState(() => {
     try {
       const saved = window.localStorage.getItem(INSTRUMENT_STORAGE_KEY);
@@ -71,6 +73,21 @@ export function ToneGenerator() {
   const pendingContext = useRef<AudioContext | null>(null);
   const generation = useRef(0);
   const settings = useRef<ToneSettings>({ frequency, volume, balance, waveform });
+
+  useEffect(() => {
+    const onSetting = (event: Event) => {
+      const { key, value } =
+        (event as CustomEvent<{ key?: string; value?: string | null }>).detail ?? {};
+      if (key === INSTRUMENT_STORAGE_KEY) {
+        const next = value === null ? window.localStorage.getItem(key) : (value ?? null);
+        if (isInstrumentId(next)) setInstrument(next);
+      }
+      if (key === REFERENCE_STORAGE_KEY)
+        setFrequency(parseReferenceHz(value ?? window.localStorage.getItem(key)));
+    };
+    window.addEventListener("podiumpanda-setting", onSetting);
+    return () => window.removeEventListener("podiumpanda-setting", onSetting);
+  }, []);
 
   function closeContext(context: AudioContext) {
     if (context.state !== "closed") {
@@ -291,6 +308,16 @@ export function ToneGenerator() {
                 onValueChange={(value) => {
                   if (!isInstrumentId(value)) return;
                   setInstrument(value);
+                  if (account.authenticated) {
+                    void account.saveSetting(INSTRUMENT_STORAGE_KEY, value).then(
+                      () => setStorageError(false),
+                      (saveError: unknown) => {
+                        console.warn("Could not save the account tuner preference.", saveError);
+                        setStorageError(true);
+                      },
+                    );
+                    return;
+                  }
                   try {
                     window.localStorage.setItem(INSTRUMENT_STORAGE_KEY, value);
                     setStorageError(false);
@@ -306,7 +333,11 @@ export function ToneGenerator() {
               </p>
               {storageError && (
                 <p role="alert" className="mt-2 text-xs text-destructive">
-                  {t("Your tuner settings could not be saved on this device.")}
+                  {t(
+                    account.authenticated
+                      ? "Your tuner settings could not be saved to your account."
+                      : "Your tuner settings could not be saved on this device.",
+                  )}
                 </p>
               )}
             </div>

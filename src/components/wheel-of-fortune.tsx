@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { RotateCw, Volume2, VolumeX } from "lucide-react";
 import { useLanguage } from "../lib/language";
+import { useAccount } from "../lib/account";
 import { scheduleClick } from "../lib/click-audio";
 import {
   nextWheelRotation,
@@ -22,6 +23,7 @@ const spinDuration = 7000;
 
 export function WheelOfFortune() {
   const { t } = useLanguage();
+  const account = useAccount();
   const [initial] = useState(() => {
     const defaults: WheelState = {
       entries: [1, 2, 3, 4].map((number) => t("Option {number}", { number })).join("\n"),
@@ -58,6 +60,44 @@ export function WheelOfFortune() {
   const muted = useRef(initial.state.muted);
   const mounted = useRef(true);
   const audioFailed = useRef(false);
+
+  useEffect(() => {
+    const onSetting = (event: Event) => {
+      const { key, value } =
+        (event as CustomEvent<{ key?: string; value?: string | null }>).detail ?? {};
+      if (key !== WHEEL_STORAGE_KEY) return;
+      if (value === null || value === undefined) {
+        setState(initial.state);
+        muted.current = initial.state.muted;
+        setRotation(
+          initial.state.selectedIndex === null
+            ? 0
+            : wheelRotationForIndex(
+                initial.state.selectedIndex,
+                wheelEntries(initial.state.entries).length,
+              ),
+        );
+        setError("");
+        return;
+      }
+      try {
+        const next = wheelStateSchema.parse(JSON.parse(value));
+        setState(next);
+        muted.current = next.muted;
+        setRotation(
+          next.selectedIndex === null
+            ? 0
+            : wheelRotationForIndex(next.selectedIndex, wheelEntries(next.entries).length),
+        );
+        setError("");
+      } catch (error) {
+        console.warn("Could not apply the account wheel.", error);
+        setError(t("Your saved wheel could not be read."));
+      }
+    };
+    window.addEventListener("podiumpanda-setting", onSetting);
+    return () => window.removeEventListener("podiumpanda-setting", onSetting);
+  }, [initial.state, t]);
   const lastClick = useRef(-Infinity);
 
   useEffect(() => {
@@ -76,12 +116,23 @@ export function WheelOfFortune() {
 
   function save(next: WheelState) {
     setState(next);
+    const value = JSON.stringify(next);
+    if (account.authenticated) {
+      void account.saveSetting(WHEEL_STORAGE_KEY, value).then(
+        () => setError(""),
+        (saveError: unknown) => {
+          console.warn("Could not save the account wheel.", saveError);
+          setError(t("Your wheel could not be saved to your account."));
+        },
+      );
+      return;
+    }
     try {
-      window.localStorage.setItem(WHEEL_STORAGE_KEY, JSON.stringify(next));
+      window.localStorage.setItem(WHEEL_STORAGE_KEY, value);
       setError("");
     } catch (saveError) {
       console.warn("Could not save the wheel.", saveError);
-      setError("Your wheel could not be saved on this device.");
+      setError(t("Your wheel could not be saved on this device."));
     }
   }
 

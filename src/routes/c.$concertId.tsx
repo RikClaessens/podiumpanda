@@ -1,4 +1,7 @@
 import { useLanguage } from "../lib/language";
+import { useAccount } from "../lib/account";
+import { useAccountShortcuts } from "../lib/account-data";
+import { accountShortcutForConcert, saveAccountShortcut } from "../lib/account-shortcuts";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -48,6 +51,9 @@ function ConcertPage() {
 }
 function ConcertEditor({ concertId }: { concertId: string }) {
   const { t, dynamic } = useLanguage();
+  const account = useAccount();
+  const { authenticated, mutate } = account;
+  const accountShortcuts = useAccountShortcuts();
   const [initial] = useState(() => {
     try {
       return {
@@ -111,6 +117,17 @@ function ConcertEditor({ concertId }: { concertId: string }) {
   }, [hasSnapshot]);
   const concertTitle = snapshot?.concert.title;
   const groupId = snapshot?.concert.groupId;
+  const savedAccountShortcut = useRef("");
+  useEffect(() => {
+    if (key || !authenticated) return;
+    const saved = accountShortcuts.shortcuts.find(
+      (shortcut) => shortcut.kind === "concert-edit" && shortcut.id === concertId,
+    );
+    if (saved) {
+      // oxlint-disable-next-line react/set-state-in-effect -- Load the account-owned sharing key for this route.
+      setKey(saved.key);
+    }
+  }, [authenticated, accountShortcuts.shortcuts, concertId, key]);
   useEffect(() => {
     if (!concertTitle || !key || groupId) return;
     try {
@@ -125,6 +142,31 @@ function ConcertEditor({ concertId }: { concertId: string }) {
       setMessage("Could not save your shortcut in this browser. Keep a copy of the sharing link.");
     }
   }, [concertTitle, key, concertId, groupId]);
+  useEffect(() => {
+    if (!authenticated) {
+      savedAccountShortcut.current = "";
+      return;
+    }
+    if (!key || !concertTitle) return;
+    const signature = `${concertId}:${key}:${concertTitle}:concert-edit`;
+    if (savedAccountShortcut.current === signature) return;
+    savedAccountShortcut.current = signature;
+    void saveAccountShortcut(
+      { mutate },
+      accountShortcutForConcert(
+        {
+          id: concertId,
+          key,
+          title: concertTitle,
+          visitedAt: new Date().toISOString(),
+        },
+        "concert-edit",
+      ),
+    ).catch(() => {
+      savedAccountShortcut.current = "";
+      setMessage("Could not save your concert shortcut to your account.");
+    });
+  }, [authenticated, concertId, concertTitle, key, mutate]);
   const mutation = useMutation({
     mutationFn: async ({ edit, revision }: { edit: Edit; revision?: number }) => {
       if (!snapshot || !key) throw new Error("The concert has not loaded yet.");

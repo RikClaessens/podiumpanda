@@ -652,6 +652,20 @@ label {
     transform: translateY(-160px) scale(1.15) rotate(18deg);
   }
 }
+@keyframes app-volume-wave {
+  0% {
+    opacity: 0.85;
+    transform: translateX(-3px) scale(0.9);
+  }
+  20% {
+    opacity: 1;
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: translateX(11px) scale(1.15);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -700,6 +714,14 @@ label {
   .app-icon-wave {
     animation: app-wave 3s linear infinite;
   }
+  .app-icon-volume-wave {
+    transform-box: fill-box;
+    transform-origin: left center;
+    animation: app-volume-wave 1.8s ease-out infinite;
+  }
+  .app-icon-volume-wave-outer {
+    animation-delay: 0.18s;
+  }
   .app-icon-up {
     animation: app-rise 2.6s ease-in-out infinite;
   }
@@ -743,6 +765,7 @@ label {
   .app-card:hover .app-icon-pendulum,
   .app-card:hover .app-icon-needle,
   .app-card:hover .app-icon-wave,
+  .app-card:hover .app-icon-volume-wave,
   .app-card:hover .app-icon-up,
   .app-card:hover .app-icon-down,
   .app-card:hover .app-icon-theater path:nth-child(3),

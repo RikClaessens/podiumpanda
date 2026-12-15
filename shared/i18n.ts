@@ -30,6 +30,28 @@ export const dutch = {
   "Could not load the run sheet.": "Het draaiboek kon niet worden geladen.",
   "Your run sheet draft is saved on this device as you edit.":
     "Je draaiboek wordt tijdens het bewerken op dit apparaat opgeslagen.",
+  "Anonymous drafts are saved online for this browser. Clearing browser storage or losing this device makes them inaccessible; sign in to use drafts across devices.":
+    "Anonieme ontwerpen worden online voor deze browser opgeslagen. Als je browsergegevens wist of dit apparaat kwijtraakt, kun je er niet meer bij. Log in om ontwerpen op meerdere apparaten te gebruiken.",
+  "Your run sheet draft is saved to your account online.":
+    "Je draaiboek wordt online in je account opgeslagen.",
+  "Your stage plan draft is saved to your account online.":
+    "Je podiumplan wordt online in je account opgeslagen.",
+  "Your previous local run sheet is still on this device and could not be uploaded.":
+    "Je eerdere lokale draaiboek staat nog op dit apparaat, maar kon niet worden geüpload.",
+  "Your previous local stage plan is still on this device and could not be uploaded.":
+    "Je eerdere lokale podiumplan staat nog op dit apparaat, maar kon niet worden geüpload.",
+  "Refresh saved draft": "Opgeslagen ontwerp vernieuwen",
+  "Confirm refresh": "Vernieuwen bevestigen",
+  "Refreshing replaces the open editor and any unsaved form.":
+    "Vernieuwen vervangt de editor en eventuele niet-opgeslagen wijzigingen.",
+  "Could not migrate your saved run sheet.": "Je opgeslagen draaiboek kon niet worden overgezet.",
+  "Could not load your saved run sheet.": "Je opgeslagen draaiboek kon niet worden geladen.",
+  "Could not save your run sheet online.": "Je draaiboek kon niet online worden opgeslagen.",
+  "Could not migrate your saved stage plan.": "Je opgeslagen podiumplan kon niet worden overgezet.",
+  "Could not load your saved stage plan.": "Je opgeslagen podiumplan kon niet worden geladen.",
+  "Retry upload": "Upload opnieuw proberen",
+  "Loading your run sheet…": "Je draaiboek laden…",
+  "Loading your stage plan…": "Je podiumplan laden…",
   "Concert run sheets": "Concertdraaiboeken",
   "Load a concert run sheet or save this draft to a concert.":
     "Laad een concertdraaiboek of sla dit ontwerp op bij een concert.",
@@ -100,6 +122,115 @@ export const dutch = {
     "Bij het wijzigen van de volgorde moet elk draaiboekonderdeel precies één keer voorkomen.",
   "Your language choice could not be saved on this device.":
     "Je taalkeuze kon niet op dit apparaat worden opgeslagen.",
+  "Sign in or create an account": "Inloggen of een account aanmaken",
+  "Your PodiumPanda account": "Je PodiumPanda-account",
+  "Saved concert shortcuts": "Opgeslagen concertsnelkoppelingen",
+  "Loading your saved shortcuts…": "Je opgeslagen snelkoppelingen laden…",
+  "Could not save your group shortcut to your account.":
+    "De groepssnelkoppeling kon niet in je account worden opgeslagen.",
+  "Could not save your concert shortcut to your account.":
+    "De concertsnelkoppeling kon niet in je account worden opgeslagen.",
+  "Could not load your saved account shortcuts.":
+    "Je opgeslagen account-snelkoppelingen konden niet worden geladen.",
+  "Accounts are optional. You can keep using PodiumPanda and shared links without signing in.":
+    "Een account is optioneel. Je kunt PodiumPanda en gedeelde links blijven gebruiken zonder in te loggen.",
+  "You’re signed in. Your shared links still work as before.":
+    "Je bent ingelogd. Gedeelde links blijven werken zoals voorheen.",
+  "Import data from this browser?": "Gegevens uit deze browser importeren?",
+  "Add missing data from this browser? Existing account data is kept.":
+    "Ontbrekende gegevens uit deze browser toevoegen? Bestaande accountgegevens blijven behouden.",
+  "Some items could not be imported. You can retry without losing the source data.":
+    "Sommige onderdelen konden niet worden geïmporteerd. Je kunt het opnieuw proberen; de brongegevens blijven behouden.",
+  "Your data could not be imported. Please try again.":
+    "Je gegevens konden niet worden geïmporteerd. Probeer het opnieuw.",
+  "Importing…": "Importeren…",
+  Import: "Importeren",
+  "Not now": "Niet nu",
+  "Account deletion in progress": "Je account wordt verwijderd",
+  "Deletion is queued.": "De verwijdering staat in de wachtrij.",
+  "Removing your personal data…": "Je persoonlijke gegevens verwijderen…",
+  "Removing your saved drafts…": "Je opgeslagen ontwerpen verwijderen…",
+  "Revoking your sessions…": "Je sessies intrekken…",
+  "Removing your account identity…": "Je account verwijderen…",
+  "Account deletion is complete.": "Je account is verwijderd.",
+  "Account deletion needs attention.": "De accountverwijdering vereist aandacht.",
+  "Account deletion was cancelled.": "De accountverwijdering is geannuleerd.",
+  "Checking account deletion progress…": "Voortgang van accountverwijdering controleren…",
+  "Could not read the account deletion status.":
+    "De status van de accountverwijdering kon niet worden gelezen.",
+  "Could not save the account deletion status on this device.":
+    "De status van de accountverwijdering kon niet op dit apparaat worden opgeslagen.",
+  "Could not start account deletion. Please try again.":
+    "De accountverwijdering kon niet worden gestart. Probeer het opnieuw.",
+  "Could not retry account deletion. Please try again.":
+    "De accountverwijdering kon niet opnieuw worden gestart. Probeer het opnieuw.",
+  "Your account and personal data have been removed.":
+    "Je account en persoonlijke gegevens zijn verwijderd.",
+  "Retry cleanup": "Opruimen opnieuw proberen",
+  "Deleting your account removes your personal data and drafts. Shared groups and concerts remain available through their existing links. This cannot be undone.":
+    "Bij het verwijderen van je account worden je persoonlijke gegevens en ontwerpen verwijderd. Gedeelde groepen en concerten blijven via hun bestaande links beschikbaar. Dit kan niet ongedaan worden gemaakt.",
+  "Delete my account": "Mijn account verwijderen",
+  "Delete account": "Account verwijderen",
+  "The draft save could not be confirmed. Reload the current draft before trying again.":
+    "Het opslaan van het ontwerp kon niet worden bevestigd. Laad het huidige ontwerp opnieuw voordat je het opnieuw probeert.",
+  "The draft is too large to save.": "Het ontwerp is te groot om op te slaan.",
+  "The draft upload failed.": "Het uploaden van het ontwerp is mislukt.",
+  "The uploaded draft did not match the selected tool.":
+    "Het geüploade ontwerp komt niet overeen met de geselecteerde tool.",
+  "The saved draft does not match the selected tool.":
+    "Het opgeslagen ontwerp komt niet overeen met de geselecteerde tool.",
+  "The draft upload URL is invalid.": "De uploadlink voor het ontwerp is ongeldig.",
+  "Online drafts are only available in a browser.":
+    "Online ontwerpen zijn alleen beschikbaar in een browser.",
+  "The anonymous draft owner is unreadable. Keep using this browser until its data can be recovered.":
+    "De eigenaar van het anonieme ontwerp kan niet worden gelezen. Blijf deze browser gebruiken totdat de gegevens kunnen worden hersteld.",
+  "Sign in to access account drafts.": "Log in om accountontwerpen te openen.",
+  "The online draft request failed.": "Het online verzoek voor het ontwerp is mislukt.",
+  "The saved draft changed in another session.":
+    "Het opgeslagen ontwerp is in een andere sessie gewijzigd.",
+  "The current draft differs from this edit.": "Het huidige ontwerp verschilt van deze wijziging.",
+  "Create account": "Account aanmaken",
+  "Create your account": "Maak je account aan",
+  "Verify your email": "Verifieer je e-mailadres",
+  "Reset your password": "Wachtwoord opnieuw instellen",
+  "Choose a new password": "Kies een nieuw wachtwoord",
+  Email: "E-mailadres",
+  Password: "Wachtwoord",
+  "New password": "Nieuw wachtwoord",
+  "Email verification code": "Verificatiecode",
+  "Forgot password?": "Wachtwoord vergeten?",
+  "Already have a verification code?": "Heb je al een verificatiecode?",
+  "Already have a reset code?": "Heb je al een resetcode?",
+  "Main menu": "Hoofdmenu",
+  "Resend verification code": "Verificatiecode opnieuw sturen",
+  "Back to sign in": "Terug naar inloggen",
+  "Check your email for a verification code.": "Controleer je e-mail voor de verificatiecode.",
+  "Your email is verified. You can now sign in.":
+    "Je e-mailadres is geverifieerd. Je kunt nu inloggen.",
+  "If an account exists, a reset code is on its way.":
+    "Als er een account bestaat, is er een resetcode onderweg.",
+  "Your password has been updated. Sign in with your new password.":
+    "Je wachtwoord is bijgewerkt. Log in met je nieuwe wachtwoord.",
+  "A new verification code has been sent.": "Er is een nieuwe verificatiecode verstuurd.",
+  "The verification code is incorrect.": "De verificatiecode is onjuist.",
+  "The verification code has expired. Request a new code.":
+    "De verificatiecode is verlopen. Vraag een nieuwe code aan.",
+  "The email or reset code is incorrect or has expired.":
+    "Het e-mailadres of de resetcode is onjuist of verlopen.",
+  "Too many attempts. Please try again later.": "Te veel pogingen. Probeer het later opnieuw.",
+  "An account with this email already exists.": "Er bestaat al een account met dit e-mailadres.",
+  "The email or password is incorrect.": "Het e-mailadres of wachtwoord is onjuist.",
+  "Verify your email address before signing in.": "Verifieer je e-mailadres voordat je inlogt.",
+  "The password does not meet the requirements.": "Het wachtwoord voldoet niet aan de vereisten.",
+  "The account request failed. Please try again.": "Dit verzoek is mislukt. Probeer het opnieuw.",
+  "Could not sign out. Please try again.": "Uitloggen is niet gelukt. Probeer het opnieuw.",
+  "Please wait…": "Even geduld…",
+  "Verify email": "E-mailadres verifiëren",
+  "Send reset code": "Resetcode versturen",
+  "Update password": "Wachtwoord bijwerken",
+  "Account options": "Accountopties",
+  "Sign out": "Uitloggen",
+  "Signing out…": "Uitloggen…",
   "Done editing": "Klaar met bewerken",
   "Edit players": "Spelers bewerken",
   "Edit setlist": "Setlist bewerken",
@@ -213,6 +344,7 @@ export const dutch = {
   Apps: "Apps",
   Metronome: "Metronoom",
   Tuner: "Stemapparaat",
+  "Decibel meter": "Decibelmeter",
   "Tone generator": "Toongenerator",
   Transposition: "Transponeren",
   "Stage planner": "Podiumplanner",
@@ -320,6 +452,29 @@ export const dutch = {
   Flat: "Te laag",
   Sharp: "Te hoog",
   "Your pitch over time": "Je toonhoogte in de tijd",
+  "Microphone level": "Microfoonniveau",
+  "Listening for sound…": "Luisteren naar geluid…",
+  "Microphone level over time": "Microfoonniveau in de tijd",
+  "Calibrate to show a sound level.": "Kalibreer om het geluidsniveau te zien.",
+  "Estimated sound pressure level": "Geschat geluidsdrukniveau",
+  "Microphone overloaded. This level cannot be measured reliably.":
+    "Microfoon overstuurd. Dit niveau kan niet betrouwbaar worden gemeten.",
+  Calibration: "Kalibratie",
+  Calibrate: "Kalibreren",
+  Recalibrate: "Opnieuw kalibreren",
+  "Reference level (dB SPL)": "Referentieniveau (dB SPL)",
+  "Start listening and place a trusted sound level meter next to your microphone. While both hear the same steady sound, enter its unweighted (Z or flat) reading. Recalibrate if you change your microphone or its gain.":
+    "Start met luisteren en plaats een betrouwbare geluidsmeter naast je microfoon. Voer de ongewogen waarde (Z of vlak) in terwijl beide hetzelfde constante geluid horen. Kalibreer opnieuw als je van microfoon verandert of de versterking wijzigt.",
+  "A steady, unclipped sound is needed to calibrate.":
+    "Voor kalibratie is een constant geluid zonder oversturing nodig.",
+  "Enter a reference level between 30 and 120 dB SPL.":
+    "Voer een referentieniveau tussen 30 en 120 dB SPL in.",
+  "Could not read the saved calibration. Please calibrate again.":
+    "De opgeslagen kalibratie kon niet worden gelezen. Kalibreer opnieuw.",
+  "Calibration could not be saved. It will last until you leave this page.":
+    "De kalibratie kon niet worden opgeslagen. Ze blijft geldig totdat je deze pagina verlaat.",
+  "The panda needs your microphone to measure sound levels.":
+    "De panda heeft je microfoon nodig om het geluidsniveau te meten.",
   "Your instrument": "Je instrument",
   "Concert pitch (C)": "Concertstemming (C)",
   "B♭ trumpet / clarinet": "B♭-trompet / klarinet",
@@ -725,6 +880,22 @@ export const dutch = {
   Cowbell: "Koebel",
   "Your sound choice could not be saved on this device.":
     "Je geluidskeuze kon niet op dit apparaat worden opgeslagen.",
+  "Your sound choice could not be saved to your account.":
+    "Je geluidskeuze kon niet in je account worden opgeslagen.",
+  "Your theme choice could not be saved to your account.":
+    "Je themakeuze kon niet in je account worden opgeslagen.",
+  "Your tuner settings could not be saved to your account.":
+    "Je stemapparaatinstellingen konden niet in je account worden opgeslagen.",
+  "Could not save the click track to your account.":
+    "Het klikspoor kon niet in je account worden opgeslagen.",
+  "Could not load the click track saved to your account.":
+    "Het klikspoor uit je account kon niet worden geladen.",
+  "Could not save the click track on this device.":
+    "Het klikspoor kon niet op dit apparaat worden opgeslagen.",
+  "Your wheel could not be saved to your account.":
+    "Je rad kon niet in je account worden opgeslagen.",
+  "Calibration could not be saved to your account.":
+    "De kalibratie kon niet in je account worden opgeslagen.",
   "Open a score or MIDI file": "Open een partituur of MIDI-bestand",
   "MIDI, MuseScore (.mscz, .mscx) and MusicXML (.mxl, .musicxml). Files stay on this device.":
     "MIDI, MuseScore (.mscz, .mscx) en MusicXML (.mxl, .musicxml). Bestanden blijven op dit apparaat.",

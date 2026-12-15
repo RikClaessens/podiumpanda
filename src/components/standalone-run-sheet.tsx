@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   applyCommand,
@@ -10,6 +10,8 @@ import {
 import { editConcert, getConcert, getGroup } from "../lib/api";
 import { useLanguage } from "../lib/language";
 import { recentGroups } from "../lib/local";
+import { AccountDraftClient, type DraftScope } from "../lib/account-drafts";
+import { useAccount } from "../lib/account";
 import {
   createStandaloneRunSheet,
   parseStandaloneRunSheet,
@@ -24,18 +26,31 @@ import { Button } from "./ui/button";
 
 export function StandaloneRunSheet() {
   const { t, dynamic } = useLanguage();
+  const account = useAccount();
   const queryClient = useQueryClient();
+  const draftScope = account.authenticated ? "account" : "anonymous";
+  const draftScopeRef = useRef<DraftScope>(draftScope);
+  const draftSaveLock = useRef(false);
+  const draftClient = useMemo(
+    () =>
+      new AccountDraftClient({
+        account: { read: account.read, mutate: account.mutate },
+      }),
+    [account.read, account.mutate],
+  );
   const [initial] = useState(() => {
     try {
       const saved = localStorage.getItem(STANDALONE_RUN_SHEET_STORAGE_KEY);
       return {
         snapshot: saved ? parseStandaloneRunSheet(JSON.parse(saved)) : createStandaloneRunSheet(),
+        savedDraft: Boolean(saved),
         error: "",
       };
     } catch (error) {
       console.warn("Could not read the standalone run sheet.", error);
       return {
         snapshot: createStandaloneRunSheet(),
+        savedDraft: false,
         error: error instanceof Error ? error.message : "Could not read the saved run sheet.",
       };
     }
@@ -59,7 +74,13 @@ export function StandaloneRunSheet() {
   const [confirm, setConfirm] = useState<"load" | "save" | null>(null);
   const [saveTarget, setSaveTarget] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(false);
+  const [draftSaving, setDraftSaving] = useState(false);
+  const [loadedScope, setLoadedScope] = useState<DraftScope | null>(null);
+  const [pendingMigrationScope, setPendingMigrationScope] = useState<DraftScope | null>(null);
+  const draftReady = !account.loading && loadedScope === draftScope;
+  const migrationPending = pendingMigrationScope === draftScope;
   const [editorVersion, setEditorVersion] = useState(0);
+  const [refreshPrompt, setRefreshPrompt] = useState(false);
   const shortcut = groupsState.groups.find((group) => group.id === selectedGroup);
   const group = useQuery({
     queryKey: ["run-sheet-group", shortcut?.id, shortcut?.key],
@@ -74,20 +95,123 @@ export function StandaloneRunSheet() {
     enabled: !!selectedConcert && !!shortcut,
     retry: 1,
   });
-  function persist(next: Snapshot) {
-    localStorage.setItem(STANDALONE_RUN_SHEET_STORAGE_KEY, JSON.stringify({ snapshot: next }));
-    setSnapshot(next);
+  useEffect(() => {
+    draftScopeRef.current = draftScope;
+  }, [draftScope]);
+  useEffect(() => {
+    if (account.loading) return;
+    let active = true;
+    void (async () => {
+      try {
+        const canonical = await draftClient.load("run-sheet", draftScope);
+        if (!active) return;
+        if (canonical) {
+          setSnapshot(canonical.snapshot);
+          setPendingMigrationScope(null);
+          setEditorVersion((version) => version + 1);
+        } else if (draftScope === "anonymous" && initial.savedDraft) {
+          setPendingMigrationScope(draftScope);
+          try {
+            await draftClient.save("run-sheet", initial.snapshot, draftScope);
+            if (!active) return;
+            setSnapshot(initial.snapshot);
+            setPendingMigrationScope(null);
+          } catch (failure) {
+            if (!active) return;
+            setSnapshot(initial.snapshot);
+            setError(
+              failure instanceof Error
+                ? failure.message
+                : "Could not migrate your saved run sheet.",
+            );
+          }
+        } else {
+          setSnapshot(createStandaloneRunSheet());
+          setPendingMigrationScope(null);
+          setEditorVersion((version) => version + 1);
+        }
+      } catch (failure) {
+        if (!active) return;
+        setError(
+          failure instanceof Error ? failure.message : "Could not load your saved run sheet.",
+        );
+        if (draftScope === "anonymous" && initial.savedDraft) {
+          setSnapshot(initial.snapshot);
+          setPendingMigrationScope(draftScope);
+        } else {
+          setSnapshot(createStandaloneRunSheet());
+          setPendingMigrationScope(null);
+        }
+      } finally {
+        if (active) setLoadedScope(draftScope);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [account.loading, draftClient, draftScope, initial]);
+  async function persist(next: Snapshot) {
+    draftSaveLock.current = true;
+    setDraftSaving(true);
+    setError("");
+    const savingScope = draftScope;
+    try {
+      await draftClient.save("run-sheet", next, savingScope);
+      if (draftScopeRef.current === savingScope) {
+        setSnapshot(next);
+        setPendingMigrationScope(null);
+      }
+      return true;
+    } catch (failure) {
+      console.warn("Could not save the standalone run sheet online.", failure);
+      if (draftScopeRef.current === savingScope) {
+        setSnapshot(next);
+        setError(
+          failure instanceof Error ? failure.message : "Could not save your run sheet online.",
+        );
+      }
+      return false;
+    } finally {
+      draftSaveLock.current = false;
+      setDraftSaving(false);
+    }
+  }
+  async function refreshDraft() {
+    if (draftSaving || draftSaveLock.current) return;
+    setDraftSaving(true);
+    setError("");
+    try {
+      const canonical = await draftClient.load("run-sheet", draftScope);
+      setSnapshot(
+        canonical?.snapshot ??
+          (draftScope === "anonymous" && initial.savedDraft
+            ? initial.snapshot
+            : createStandaloneRunSheet()),
+      );
+      setEditorVersion((version) => version + 1);
+      setConfirm(null);
+      setRefreshPrompt(false);
+    } catch (failure) {
+      setError(
+        failure instanceof Error
+          ? dynamic(failure.message)
+          : t("Could not load your saved run sheet."),
+      );
+    } finally {
+      setDraftSaving(false);
+    }
   }
   async function localEdit(edit: Edit, revision?: number) {
+    if (!draftReady || draftSaving || draftSaveLock.current || busy) return false;
     setError("");
     try {
       const command = commandSchema.parse({
         ...edit,
         expectedRevision: revision ?? snapshot.concert.revision,
       });
-      persist(applyCommand(snapshot, command));
-      setConfirm(null);
-      return true;
+      const saved = await persist(applyCommand(snapshot, command));
+      if (saved) setConfirm(null);
+      return saved;
     } catch (failure) {
       console.warn("Could not save the standalone run sheet.", failure);
       setError(failure instanceof Error ? failure.message : "Could not save the run sheet.");
@@ -102,7 +226,7 @@ export function StandaloneRunSheet() {
     try {
       const source = await getConcert(selectedConcert, shortcut.key);
       const next = runSheetFromConcert(source);
-      persist(next);
+      if (!(await persist(next))) return;
       queryClient.setQueryData(concertKey, source);
       setEditorVersion((version) => version + 1);
       setMessage(t("Run sheet loaded from {concert}.", { concert: source.concert.title }));
@@ -149,9 +273,65 @@ export function StandaloneRunSheet() {
           </p>
         )}
         <p className="text-sm text-muted-foreground">
-          {t("Your run sheet draft is saved on this device as you edit.")}
+          {draftScope === "anonymous"
+            ? t(
+                "Anonymous drafts are saved online for this browser. Clearing browser storage or losing this device makes them inaccessible; sign in to use drafts across devices.",
+              )
+            : t("Your run sheet draft is saved to your account online.")}
         </p>
-        <RunSheetEditor key={editorVersion} snapshot={snapshot} busy={busy} onEdit={localEdit} />
+        {migrationPending && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-muted-foreground">
+              {t(
+                "Your previous local run sheet is still on this device and could not be uploaded.",
+              )}
+            </p>
+            <Button
+              variant="outline"
+              disabled={draftSaving}
+              onClick={() => void persist(initial.snapshot).then((saved) => saved && setError(""))}
+            >
+              {draftSaving ? t("Saving…") : t("Retry upload")}
+            </Button>
+          </div>
+        )}
+        {!draftReady && (
+          <p className="text-sm text-muted-foreground">{t("Loading your run sheet…")}</p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!draftReady || draftSaving || busy}
+            onClick={() => setRefreshPrompt(true)}
+          >
+            {t("Refresh saved draft")}
+          </Button>
+          {refreshPrompt && (
+            <>
+              <span className="text-sm text-muted-foreground">
+                {t("Refreshing replaces the open editor and any unsaved form.")}
+              </span>
+              <Button type="button" disabled={draftSaving} onClick={() => void refreshDraft()}>
+                {t("Confirm refresh")}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={draftSaving}
+                onClick={() => setRefreshPrompt(false)}
+              >
+                {t("Cancel")}
+              </Button>
+            </>
+          )}
+        </div>
+        <RunSheetEditor
+          key={editorVersion}
+          snapshot={snapshot}
+          busy={busy || !draftReady || draftSaving}
+          onEdit={localEdit}
+        />
         <section className="panel space-y-4">
           <div>
             <h2 className="section-title">{t("Concert run sheets")}</h2>

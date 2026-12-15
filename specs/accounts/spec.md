@@ -17,6 +17,7 @@ PodiumPanda users can optionally create an account to find their visited groups 
 - As an account user, I want to choose whether existing anonymous data is imported when I sign in.
 - As a user, I want to edit the same online draft rather than manage separate device copies.
 - As an account user, I want my personal data private and removed from the device when I sign out.
+- As an account user, I want to delete my account and personal saved data without deleting shared groups or concerts.
 
 ## Acceptance criteria
 
@@ -30,14 +31,15 @@ PodiumPanda users can optionally create an account to find their visited groups 
 8. [ ] On sign-in, users are asked whether to import existing anonymous shortcuts, drafts and settings. Declining does not import them. On acceptance, non-conflicting data is imported and existing account values win conflicts.
 9. [ ] Personal account data and saved link access are available only to that account; signing in does not change who can use an existing shared link.
 10. [ ] Signing out removes account data from the device's anonymous workspace without deleting the account's online data or shared groups and concerts.
+11. [ ] Users can delete their own account and its personal shortcuts, drafts and settings. Shared groups and concerts remain available through their existing links.
+12. [ ] Anonymous users are warned that clearing browser storage or losing their device can make online drafts inaccessible and that an account enables access across devices.
 
 ## Out of scope
 
 - Mandatory accounts, account-based group membership or changes to shared-link permissions.
 - Passwordless sign-in or magic links in the first release.
-- Offline editing and self-service account deletion in the first release.
+- Offline editing and a separate anonymous draft recovery link.
 
 ## Open questions
 
-- How should users recover anonymous online drafts after browser storage is cleared or the device is lost?
-- What account deletion and personal-data retention process will be available before self-service deletion is implemented?
+- How long may deleted personal data remain in backups, and how will this be communicated?

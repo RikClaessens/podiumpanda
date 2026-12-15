@@ -17,6 +17,7 @@ import { ClickSoundPicker, useClickSound } from "./click-sound-picker";
 import { Button } from "./ui/button";
 import { Link as RouterLink } from "@tanstack/react-router";
 import { ClickTrackHelp } from "./click-track-help";
+import { useAccount } from "../lib/account";
 import { Sheet, SheetContent, SheetTrigger } from "./ui/sheet";
 import { Input } from "./ui/input";
 import { scheduleClick } from "../lib/click-audio";
@@ -73,6 +74,8 @@ function savedState(): { text: string; fromBar: string } {
 
 export function ClickTrackApp() {
   const { t } = useLanguage();
+  const account = useAccount();
+  const { authenticated, saveSetting } = account;
   const [initial] = useState(savedState);
   const [text, setText] = useState(initial.text);
   const [fromBar, setFromBar] = useState(initial.fromBar);
@@ -81,6 +84,8 @@ export function ClickTrackApp() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const audioContext = useRef<AudioContext | null>(null);
+  const skipRemoteSave = useRef(false);
+  const previousAccountState = useRef(account.authenticated);
   const { sound, change: changeSound, saveFailed } = useClickSound();
   const soundRef = useRef(sound);
   useEffect(() => {
@@ -92,12 +97,69 @@ export function ClickTrackApp() {
   const seconds = track ? trackSeconds(track, { countIn: false }) : 0;
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ text, fromBar }));
-    } catch (saveError) {
-      console.warn("Could not save the click track.", saveError);
+    const onSetting = (event: Event) => {
+      const { key, value } =
+        (event as CustomEvent<{ key?: string; value?: string | null }>).detail ?? {};
+      if (key !== STORAGE_KEY) return;
+      if (value === null || value === undefined) {
+        const fallback = savedState();
+        skipRemoteSave.current = true;
+        setText(fallback.text);
+        setFromBar(fallback.fromBar);
+        return;
+      }
+      try {
+        const saved: unknown = JSON.parse(value);
+        if (
+          saved &&
+          typeof saved === "object" &&
+          "text" in saved &&
+          typeof saved.text === "string"
+        ) {
+          skipRemoteSave.current = true;
+          setText(saved.text);
+          setFromBar("fromBar" in saved && typeof saved.fromBar === "string" ? saved.fromBar : "1");
+        }
+      } catch (error) {
+        console.warn("Could not apply the account click track.", error);
+        setError(t("Could not load the click track saved to your account."));
+      }
+    };
+    window.addEventListener("podiumpanda-setting", onSetting);
+    return () => window.removeEventListener("podiumpanda-setting", onSetting);
+  }, [t]);
+
+  useEffect(() => {
+    if (previousAccountState.current !== authenticated) {
+      previousAccountState.current = authenticated;
+      return;
     }
-  }, [text, fromBar]);
+    if (skipRemoteSave.current) {
+      skipRemoteSave.current = false;
+      return;
+    }
+    const value = JSON.stringify({ text, fromBar });
+    const timerId = window.setTimeout(
+      () => {
+        if (authenticated) {
+          void saveSetting(STORAGE_KEY, value).catch((saveError: unknown) => {
+            console.warn("Could not save the account click track.", saveError);
+            setError(t("Could not save the click track to your account."));
+          });
+          return;
+        }
+        try {
+          window.localStorage.setItem(STORAGE_KEY, value);
+          setError("");
+        } catch (saveError) {
+          console.warn("Could not save the click track.", saveError);
+          setError(t("Could not save the click track on this device."));
+        }
+      },
+      authenticated ? 500 : 0,
+    );
+    return () => window.clearTimeout(timerId);
+  }, [authenticated, fromBar, saveSetting, t, text]);
 
   useEffect(() => {
     const value = sharedValue(window.location.hash);

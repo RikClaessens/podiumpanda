@@ -9,6 +9,7 @@ import {
 import { resolveLanguage, translate, translateDynamic, type Locale } from "../../shared/i18n";
 import { Picker } from "../components/picker";
 import { PandaLoading } from "../components/panda-loading";
+import { useAccount } from "./account";
 
 let override: Locale | null = null;
 const storageKey = "podiumpanda.language";
@@ -20,13 +21,21 @@ function subscribe(listener: () => void) {
       listener();
     }
   };
+  const onSetting = (event: Event) => {
+    const detail = (event as CustomEvent<{ key?: string; value?: string | null }>).detail;
+    if (detail?.key !== storageKey) return;
+    override = detail.value === "nl" || detail.value === "en" ? detail.value : null;
+    listener();
+  };
   window.addEventListener("languagechange", listener);
   window.addEventListener("podiumpanda-language", listener);
   window.addEventListener("storage", onStorage);
+  window.addEventListener("podiumpanda-setting", onSetting);
   return () => {
     window.removeEventListener("languagechange", listener);
     window.removeEventListener("podiumpanda-language", listener);
     window.removeEventListener("storage", onStorage);
+    window.removeEventListener("podiumpanda-setting", onSetting);
   };
 }
 const getLocale = (): Locale => {
@@ -60,6 +69,7 @@ const LanguageContext = createContext<{
 });
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
+  const account = useAccount();
   const locale = useSyncExternalStore(subscribe, getLocale, serverLocale);
   const [languageSaveFailed, setLanguageSaveFailed] = useState(false);
   useEffect(() => {
@@ -74,6 +84,16 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
         dynamic: (message) => translateDynamic(locale, message),
         languageSaveFailed,
         setLanguage: (next) => {
+          if (account.authenticated) {
+            override = next;
+            setLanguageSaveFailed(false);
+            window.dispatchEvent(new Event("podiumpanda-language"));
+            void account.saveSetting(storageKey, next).catch((error: unknown) => {
+              console.warn("Could not save the account language preference.", error);
+              setLanguageSaveFailed(true);
+            });
+            return;
+          }
           try {
             window.localStorage.setItem(storageKey, next);
             override = null;

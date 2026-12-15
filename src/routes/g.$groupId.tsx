@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Pencil, Plus, Trash2 } from "lucide-react";
@@ -16,6 +16,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popove
 import { createGroupConcert, editGroup, getGroup } from "../lib/api";
 import { forgetGroup, groupSharingLink, readGroupKey, rememberGroup } from "../lib/local";
 import { useLanguage } from "../lib/language";
+import { useAccount } from "../lib/account";
+import { accountShortcutForGroup, saveAccountShortcut } from "../lib/account-shortcuts";
+import { useAccountShortcuts } from "../lib/account-data";
 
 export const Route = createFileRoute("/g/$groupId")({ component: GroupPage, ssr: false });
 
@@ -26,6 +29,9 @@ function GroupPage() {
 
 function GroupWorkspace({ groupId }: { groupId: string }) {
   const { t, dynamic } = useLanguage();
+  const account = useAccount();
+  const { authenticated, mutate } = account;
+  const accountShortcuts = useAccountShortcuts();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [initial] = useState(() => {
@@ -39,6 +45,7 @@ function GroupWorkspace({ groupId }: { groupId: string }) {
     }
   });
   const [key, setKey] = useState(initial.key);
+  const savedAccountShortcut = useRef("");
   const [message, setMessage] = useState(initial.error);
   const [name, setName] = useState("");
   const [editingPlayers, setEditingPlayers] = useState(false);
@@ -67,6 +74,16 @@ function GroupWorkspace({ groupId }: { groupId: string }) {
   const groupName = query.data?.group.name;
   const groupIcon = query.data?.group.icon;
   useEffect(() => {
+    if (key || !authenticated) return;
+    const saved = accountShortcuts.shortcuts.find(
+      (shortcut) => shortcut.kind === "group" && shortcut.id === groupId,
+    );
+    if (saved) {
+      // oxlint-disable-next-line react/set-state-in-effect -- Load the account-owned sharing key for this route.
+      setKey(saved.key);
+    }
+  }, [authenticated, accountShortcuts.shortcuts, groupId, key]);
+  useEffect(() => {
     if (!groupName || !groupIcon || !key) return;
     try {
       rememberGroup({
@@ -81,6 +98,29 @@ function GroupWorkspace({ groupId }: { groupId: string }) {
       setMessage("Browser storage is unavailable. Keep a copy of the group link.");
     }
   }, [groupId, key, groupName, groupIcon]);
+  useEffect(() => {
+    if (!authenticated) {
+      savedAccountShortcut.current = "";
+      return;
+    }
+    if (!key || !groupName || !groupIcon) return;
+    const signature = `${groupId}:${key}:${groupName}:${groupIcon}`;
+    if (savedAccountShortcut.current === signature) return;
+    savedAccountShortcut.current = signature;
+    void saveAccountShortcut(
+      { mutate },
+      accountShortcutForGroup({
+        id: groupId,
+        key,
+        title: groupName,
+        icon: groupIcon,
+        visitedAt: new Date().toISOString(),
+      }),
+    ).catch(() => {
+      savedAccountShortcut.current = "";
+      setMessage("Could not save your group shortcut to your account.");
+    });
+  }, [authenticated, groupId, groupIcon, groupName, key, mutate]);
   const update = useMutation({
     mutationFn: async (edit: GroupEdit) => {
       await queryClient.cancelQueries({ queryKey });

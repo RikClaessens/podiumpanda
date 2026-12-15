@@ -17,6 +17,8 @@ import { GroupCards } from "../components/group-cards";
 import { forget, recents, recentGroups, type Recent } from "../lib/local";
 import { apps } from "../lib/apps";
 import { AppCard } from "../components/app-card";
+import { useAccount } from "../lib/account";
+import { useAccountShortcuts } from "../lib/account-data";
 export const Route = createFileRoute("/")({ component: Home, ssr: false });
 
 function Home() {
@@ -24,6 +26,8 @@ function Home() {
 }
 function HomeContent() {
   const { t, dynamic } = useLanguage();
+  const account = useAccount();
+  const saved = useAccountShortcuts();
   const [initial] = useState(() => {
     try {
       return { recent: recents(), groups: recentGroups(), error: "" };
@@ -36,7 +40,16 @@ function HomeContent() {
     }
   });
   const [recent, setRecent] = useState<Recent[]>(initial.recent);
-  const groups = initial.groups;
+  const groups = account.authenticated
+    ? saved.shortcuts
+        .filter((item) => item.kind === "group")
+        .map(({ kind: _kind, ...group }) => group)
+    : initial.groups;
+  const concerts = account.authenticated
+    ? saved.shortcuts.filter(
+        (item) => item.kind === "concert-edit" || item.kind === "concert-read-only",
+      )
+    : recent.map((item) => ({ ...item, kind: "concert-edit" as const }));
   const [error, setError] = useState(initial.error);
   return (
     <div className="page-enter">
@@ -110,7 +123,7 @@ function HomeContent() {
         </section>
         <section className="space-y-4">
           <h2 className="section-title">{t("Apps")}</h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-3 gap-2 sm:gap-4">
             {apps.map((app) => (
               <AppCard key={app.to} app={app} />
             ))}
@@ -160,6 +173,45 @@ function HomeContent() {
               ))}
             </div>
           </section>
+        )}
+        {account.authenticated && concerts.length > 0 && (
+          <section className="space-y-4">
+            <h2 className="section-title">{t("Saved concert shortcuts")}</h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {concerts.map((item) =>
+                item.kind === "concert-read-only" ? (
+                  <Link
+                    key={item.id}
+                    to="/run-sheet/$concertId"
+                    params={{ concertId: item.id }}
+                    hash={`key=${item.key}`}
+                    className="concert-card panel space-y-3"
+                  >
+                    <CalendarDays size={22} className="text-coral-foreground" />
+                    <h3 className="font-semibold break-words">{item.title}</h3>
+                    <span className="text-xs text-muted-foreground">{t("Read-only view")}</span>
+                  </Link>
+                ) : (
+                  <Link
+                    key={item.id}
+                    to="/c/$concertId"
+                    params={{ concertId: item.id }}
+                    hash={`key=${item.key}`}
+                    className="concert-card panel space-y-3"
+                  >
+                    <CalendarDays size={22} className="text-coral-foreground" />
+                    <h3 className="font-semibold break-words">{item.title}</h3>
+                    <span className="text-xs text-muted-foreground">{t("Open concert →")}</span>
+                  </Link>
+                ),
+              )}
+            </div>
+          </section>
+        )}
+        {saved.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {dynamic(saved.error)}
+          </p>
         )}
       </main>
     </div>
