@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTheme } from "next-themes";
-import { ExternalLink, PictureInPicture2, Play, TvMinimalPlay, X } from "lucide-react";
+import { ExternalLink, PictureInPicture, PictureInPicture2, Play, X } from "lucide-react";
+import { Tooltip } from "radix-ui";
 import { mediaEmbed, mediaProvider, type MediaEmbed } from "../../shared/media";
 import { useLanguage } from "../lib/language";
 import { Button } from "./ui/button";
@@ -208,6 +209,22 @@ function EmbeddedPlayer({ embed, floating = false }: { embed: MediaEmbed; floati
   );
 }
 
+function MediaControlTooltip({ label, children }: { label: string; children: ReactElement }) {
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content
+          sideOffset={6}
+          className="z-50 max-w-[calc(100vw-1rem)] rounded-md border bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-md"
+        >
+          {label}
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
+
 export function MediaPlayer({ id, url }: { id: string; url: string }) {
   const { t } = useLanguage();
   const floating = useContext(FloatingPlayerContext);
@@ -222,68 +239,77 @@ export function MediaPlayer({ id, url }: { id: string; url: string }) {
   const active = loaded || !!ownSession;
   const pip = ownSession?.target;
   const supported = typeof window !== "undefined" && !!window.documentPictureInPicture;
+  const openLabel =
+    provider === "YouTube"
+      ? t("Open on YouTube")
+      : provider === "Spotify"
+        ? t("Open on Spotify")
+        : t("Open music link");
+  const playLabel = active ? t("Close player") : t("Play in app");
   return (
-    <div
-      className={`max-w-full space-y-2 rounded-lg border bg-muted/30 p-2 dark:border-[#624876] dark:bg-[#20132e] ${
-        active && !pip ? "w-full" : "w-fit"
-      }`}
-    >
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="outline" asChild>
-          <a href={url} target="_blank" rel="noopener noreferrer">
-            {provider === "YouTube" ? (
-              <TvMinimalPlay size={14} aria-hidden="true" />
-            ) : provider === "Spotify" ? (
-              <img src="/spotify.svg" width={14} height={14} alt="" className="dark:invert" />
-            ) : (
-              <ExternalLink size={14} aria-hidden="true" />
-            )}
-            {provider === "YouTube"
-              ? t("Open on YouTube")
-              : provider === "Spotify"
-                ? t("Open on Spotify")
-                : t("Open music link")}
-          </a>
-        </Button>
-        {embed && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={floating.opening}
-            onClick={() => {
-              floating.clearError();
-              if (active) floating.stop(id, url);
-              setLoaded(!active);
-            }}
-          >
-            {active ? <X size={14} /> : <Play size={14} />}
-            {active ? t("Close player") : t("Play in app")}
-          </Button>
-        )}
-        {active && embed && supported && !pip && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={floating.opening}
-            onClick={() => void floating.open(id, url, embed)}
-          >
-            <PictureInPicture2 size={14} />
-            {t("Floating player")}
-          </Button>
-        )}
-        {pip && (
-          <Button type="button" size="sm" variant="outline" onClick={floating.returnPlayer}>
-            {t("Return player here")}
-          </Button>
-        )}
-      </div>
-      {!embed && (
-        <p className="text-xs text-muted-foreground">
-          {t("This link opens externally. In-app players support YouTube and Spotify.")}
-        </p>
-      )}
+    <div className={`min-w-0 max-w-full space-y-2 ${active && !pip ? "w-full" : "w-fit"}`}>
+      <Tooltip.Provider delayDuration={300}>
+        <div className="flex flex-wrap gap-1">
+          <MediaControlTooltip label={openLabel}>
+            <Button type="button" size="icon-sm" variant="outline" asChild>
+              <a href={url} target="_blank" rel="noopener noreferrer" aria-label={openLabel}>
+                {provider === "YouTube" ? (
+                  <img src="/youtube.svg" width={18} height={18} alt="" className="dark:invert" />
+                ) : provider === "Spotify" ? (
+                  <img src="/spotify.svg" width={18} height={18} alt="" className="dark:invert" />
+                ) : (
+                  <ExternalLink size={16} aria-hidden="true" />
+                )}
+              </a>
+            </Button>
+          </MediaControlTooltip>
+          {embed && (
+            <MediaControlTooltip label={playLabel}>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="outline"
+                aria-label={playLabel}
+                disabled={floating.opening}
+                onClick={() => {
+                  floating.clearError();
+                  if (active) floating.stop(id, url);
+                  setLoaded(!active);
+                }}
+              >
+                {active ? <X size={16} /> : <Play size={16} />}
+              </Button>
+            </MediaControlTooltip>
+          )}
+          {active && embed && supported && !pip && (
+            <MediaControlTooltip label={t("Floating player")}>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="outline"
+                aria-label={t("Floating player")}
+                disabled={floating.opening}
+                onClick={() => void floating.open(id, url, embed)}
+              >
+                <PictureInPicture2 size={16} />
+              </Button>
+            </MediaControlTooltip>
+          )}
+          {pip && (
+            <MediaControlTooltip label={t("Return player here")}>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="outline"
+                aria-label={t("Return player here")}
+                onClick={floating.returnPlayer}
+              >
+                <PictureInPicture size={16} />
+              </Button>
+            </MediaControlTooltip>
+          )}
+        </div>
+      </Tooltip.Provider>
       {active && !pip && embed && <EmbeddedPlayer embed={embed} />}
       {active && (
         <p className="text-xs text-muted-foreground">
@@ -314,20 +340,23 @@ export function PieceMedia({
   const links = [mediaUrl, ...(mediaUrls ?? [])].filter(Boolean);
   if (!links.length) return null;
   return (
-    <div className="space-y-2">
+    <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
       {links.map((url, index) => (
         <div
           key={`${index}:${url}`}
-          className="space-y-1"
+          className="flex min-w-0 max-w-full items-start gap-2 has-[iframe]:basis-full"
           role={links.length > 1 ? "group" : undefined}
           aria-label={
             links.length > 1 ? t("Music link {number}", { number: index + 1 }) : undefined
           }
         >
           {links.length > 1 && (
-            <p className="text-xs font-medium text-muted-foreground">
-              {t("Music link {number}", { number: index + 1 })}
-            </p>
+            <span
+              aria-hidden="true"
+              className="w-4 pt-1.5 text-center text-xs font-medium text-muted-foreground"
+            >
+              {index + 1}.
+            </span>
           )}
           <MediaPlayer id={`${id}:${index}`} url={url} />
         </div>
