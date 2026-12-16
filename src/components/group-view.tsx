@@ -1,7 +1,5 @@
-import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { formatUiDate } from "../../shared/dates";
 import { getGroupView } from "../lib/api";
 import { useAccount } from "../lib/account";
 import { useAccountShortcuts } from "../lib/account-data";
@@ -9,6 +7,7 @@ import { accountShortcutForGroup, saveAccountShortcut } from "../lib/account-sho
 import { useLanguage } from "../lib/language";
 import { recentReadOnlyGroups, rememberReadOnlyGroup } from "../lib/local";
 import { GroupIcon } from "./group-icon";
+import { GroupConcerts } from "./group-concerts";
 import { PandaLoading } from "./panda-loading";
 import { Button } from "./ui/button";
 
@@ -126,25 +125,9 @@ export function GroupView({ groupId }: { groupId: string }) {
         {concerts.length === 0 ? (
           <p className="mt-3 text-sm text-muted-foreground">{t("No concerts yet.")}</p>
         ) : (
-          <ul className="mt-3 space-y-2">
-            {concerts.map((concert) => (
-              <li key={concert.id}>
-                <Link
-                  className="block rounded-lg border p-4 hover:bg-accent"
-                  to="/run-sheet/$concertId"
-                  params={{ concertId: concert.id }}
-                  hash={`key=${viewKey}`}
-                >
-                  <span className="font-medium">{concert.title}</span>
-                  {concert.date && (
-                    <span className="ml-2 text-sm text-muted-foreground">
-                      {formatUiDate(concert.date)}
-                    </span>
-                  )}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <div className="mt-3">
+            <GroupConcerts concerts={concerts} sharingKey={viewKey} readOnly />
+          </div>
         )}
       </section>
       {group.players.length > 0 && (

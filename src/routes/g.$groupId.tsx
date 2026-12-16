@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { z } from "zod";
-import { formatUiDate } from "../../shared/dates";
+import { GroupConcerts } from "../components/group-concerts";
 import type { GroupEdit, GroupIcon as GroupIconName, OfKind } from "../../shared/model";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -370,22 +370,7 @@ function GroupWorkspace({ groupId }: { groupId: string }) {
               {t("Create your first concert for this group.")}
             </p>
           )}
-          <div className="grid grid-cols-1 gap-2">
-            {concerts.map((concert) => (
-              <Link
-                key={concert.id}
-                className="concert-card rounded-lg border p-3"
-                to="/c/$concertId"
-                params={{ concertId: concert.id }}
-                hash={`key=${key}`}
-              >
-                <h3 className="font-semibold break-words">{concert.title}</h3>
-                <span className="text-xs text-muted-foreground">
-                  {concert.date ? formatUiDate(concert.date) : t("Date to be decided")}
-                </span>
-              </Link>
-            ))}
-          </div>
+          <GroupConcerts concerts={concerts} sharingKey={key} />
         </section>
         <section className="panel space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">

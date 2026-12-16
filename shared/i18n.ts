@@ -353,6 +353,8 @@ export const dutch = {
   "App switcher": "Appkiezer",
   Apps: "Apps",
   Metronome: "Metronoom",
+  Upcoming: "Aankomend",
+  "Past events": "Afgelopen evenementen",
   Tuner: "Stemapparaat",
   "Decibel meter": "Decibelmeter",
   "Tone generator": "Toongenerator",
