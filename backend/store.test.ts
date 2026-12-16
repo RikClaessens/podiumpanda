@@ -119,6 +119,9 @@ describe("DynamoDB concert storage", () => {
   it("issues a scoped read-only key and excludes preferences and metadata from the concert view", async () => {
     const snapshot = fixture();
     const entry = snapshot.entities.find((entity) => entity.kind === "entry")!;
+    if (entry.kind !== "entry") throw new Error("Missing setlist entry.");
+    entry.mediaUrl = "https://example.com/first";
+    entry.mediaUrls = ["https://example.com/second"];
     const player = snapshot.entities.find((entity) => entity.kind === "player")!;
     const part = snapshot.entities.find((entity) => entity.kind === "part")!;
     snapshot.entities.push({
@@ -159,6 +162,10 @@ describe("DynamoDB concert storage", () => {
       { Item: sharedMetadata },
     );
     const result = await store.readRunSheet(snapshot.concert.id, key);
+    expect(result.entities.find((entity) => entity.id === entry.id)).toMatchObject({
+      mediaUrl: entry.mediaUrl,
+      mediaUrls: entry.mediaUrls,
+    });
     expect(result).toEqual({
       title: snapshot.concert.title,
       date: snapshot.concert.date,

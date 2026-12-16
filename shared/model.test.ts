@@ -191,6 +191,57 @@ describe("concert editing", () => {
     expect(result.entities.find((entity) => entity.id === entry.id)).toMatchObject({ mediaUrl });
   });
 
+  it("preserves multiple music links through edits, including edits from older clients", () => {
+    const snapshot = fixture();
+    const entry = ofKind(snapshot, "entry")[0];
+    const primary = "https://open.spotify.com/track/1234567890123456789012";
+    const additional = "https://open.spotify.com/track/abcdefghijklmnopqrstuv";
+    const first = applyCommand(
+      snapshot,
+      commandSchema.parse({
+        type: "put",
+        expectedRevision: 0,
+        entity: { ...entry, mediaUrl: primary, mediaUrls: [additional] },
+      }),
+    );
+    expect(ofKind(first, "entry")[0]).toMatchObject({ mediaUrl: primary, mediaUrls: [additional] });
+    const { mediaUrls: _mediaUrls, ...oldClientEntry } = ofKind(first, "entry")[0];
+    const second = applyCommand(
+      first,
+      commandSchema.parse({
+        type: "put",
+        expectedRevision: 1,
+        entity: { ...oldClientEntry, title: "Renamed" },
+      }),
+    );
+    expect(ofKind(second, "entry")[0].mediaUrls).toEqual([additional]);
+    const third = applyCommand(
+      second,
+      commandSchema.parse({
+        type: "put",
+        expectedRevision: 2,
+        entity: { ...ofKind(second, "entry")[0], mediaUrls: [] },
+      }),
+    );
+    expect(ofKind(third, "entry")[0].mediaUrls).toEqual([]);
+    expect(
+      commandSchema.safeParse({
+        type: "put",
+        expectedRevision: 0,
+        entity: { ...entry, mediaUrls: ["javascript:alert(1)"] },
+      }).success,
+    ).toBe(false);
+    for (const invalid of ["", "https://user:password@example.com/music"]) {
+      expect(
+        commandSchema.safeParse({
+          type: "put",
+          expectedRevision: 0,
+          entity: { ...entry, mediaUrls: [invalid] },
+        }).success,
+      ).toBe(false);
+    }
+  });
+
   it("supports multiple players per part and multiple parts per player independently of preferences", () => {
     let snapshot = fixture();
     const [player, player2, , part, part2] = snapshot.entities;

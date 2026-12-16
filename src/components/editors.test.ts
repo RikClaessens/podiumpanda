@@ -5,8 +5,30 @@ import { describe, expect, it } from "vitest";
 import { ofKind } from "../../shared/model";
 import { fixture } from "../../shared/test-fixtures";
 import { Setlist } from "./editors";
+import { FloatingPlayerProvider } from "./media-player";
 
 describe("setlist part assignments", () => {
+  it("shows all music links in the editable setlist", () => {
+    const snapshot = fixture();
+    const entry = ofKind(snapshot, "entry")[0];
+    entry.mediaUrl = "https://example.com/first";
+    entry.mediaUrls = ["https://example.com/second"];
+    const markup = renderToStaticMarkup(
+      createElement(
+        FloatingPlayerProvider,
+        null,
+        createElement(Setlist, {
+          snapshot,
+          busy: false,
+          onEdit: async () => true,
+          selectedPlayer: "",
+        }),
+      ),
+    );
+    expect(markup).toContain("https://example.com/first");
+    expect(markup).toContain("https://example.com/second");
+  });
+
   it("shows assigned players with their part and leaves unassigned parts unchanged", () => {
     const snapshot = fixture();
     const [alex, sam] = ofKind(snapshot, "player");

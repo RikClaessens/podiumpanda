@@ -323,6 +323,9 @@ export const dutch = {
   "Could not copy automatically. Your sharing link:":
     "Automatisch kopiëren is niet gelukt. Je deellink:",
   "Music link (optional)": "Muzieklink (optioneel)",
+  "Music link {number}": "Muzieklink {number}",
+  "Remove music link {number}": "Muzieklink {number} verwijderen",
+  "Add music link": "Muzieklink toevoegen",
   "Music player": "Muziekspeler",
   "Open music link": "Muzieklink openen",
   "Open on YouTube": "Openen op YouTube",

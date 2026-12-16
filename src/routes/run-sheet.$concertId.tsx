@@ -9,7 +9,7 @@ import { RunSheetPageContent } from "../components/run-sheet";
 import { PandaLoading } from "../components/panda-loading";
 import { Picker } from "../components/picker";
 import { Button } from "../components/ui/button";
-import { MediaPlayer } from "../components/media-player";
+import { PieceMedia } from "../components/media-player";
 import { ApiError, getRunSheet } from "../lib/api";
 import { useLanguage } from "../lib/language";
 import { useAccount } from "../lib/account";
@@ -249,7 +249,7 @@ export function SharedSetlist({
               {entry.notes && (
                 <p className="whitespace-pre-wrap break-words text-sm">{entry.notes}</p>
               )}
-              {entry.mediaUrl && <MediaPlayer id={entry.id} url={entry.mediaUrl} />}
+              <PieceMedia id={entry.id} mediaUrl={entry.mediaUrl} mediaUrls={entry.mediaUrls} />
               {entry.floorplanId && plans.some((plan) => plan.id === entry.floorplanId) && (
                 <a
                   className="block text-sm text-primary underline"

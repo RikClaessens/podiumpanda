@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { formatUiDate } from "../../shared/dates";
 import { Picker } from "./picker";
 import { DatePicker } from "./date-picker";
-import { MediaPlayer } from "./media-player";
+import { PieceMedia } from "./media-player";
 import { EditToggle } from "./edit-toggle";
 export type EditorProps = {
   snapshot: Snapshot;
@@ -392,7 +392,19 @@ function EntryCard({
           className="grid gap-3 rounded-lg bg-muted p-3 md:grid-cols-2"
           onSubmit={async (event) => {
             event.preventDefault();
-            if (await onEdit({ type: "put", entity: draft.entity }, draft.revision)) setDraft(null);
+            const links = [draft.entity.mediaUrl, ...(draft.entity.mediaUrls ?? [])]
+              .map((url) => url.trim())
+              .filter(Boolean);
+            if (
+              await onEdit(
+                {
+                  type: "put",
+                  entity: { ...draft.entity, mediaUrl: links[0] ?? "", mediaUrls: links.slice(1) },
+                },
+                draft.revision,
+              )
+            )
+              setDraft(null);
           }}
         >
           <div className="field">
@@ -424,18 +436,71 @@ function EntryCard({
               }
             />
           </div>
-          <div className="field md:col-span-2">
-            <label htmlFor={`media-${entry.id}`}>{t("Music link (optional)")}</label>
-            <Input
-              id={`media-${entry.id}`}
-              type="url"
-              maxLength={2048}
-              placeholder="https://…"
-              value={draft.entity.mediaUrl}
-              onChange={(event) =>
-                setDraft({ ...draft, entity: { ...draft.entity, mediaUrl: event.target.value } })
+          <div className="space-y-2 md:col-span-2">
+            {[draft.entity.mediaUrl, ...(draft.entity.mediaUrls ?? [])].map((url, index, links) => (
+              <div className="field" key={index}>
+                <label htmlFor={`media-${entry.id}-${index}`}>
+                  {links.length === 1
+                    ? t("Music link (optional)")
+                    : t("Music link {number}", { number: index + 1 })}
+                </label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id={`media-${entry.id}-${index}`}
+                    type="url"
+                    maxLength={2048}
+                    placeholder="https://…"
+                    value={url}
+                    onChange={(event) => {
+                      const next = [...links];
+                      next[index] = event.target.value;
+                      setDraft({
+                        ...draft,
+                        entity: { ...draft.entity, mediaUrl: next[0], mediaUrls: next.slice(1) },
+                      });
+                    }}
+                  />
+                  {(links.length > 1 || url) && (
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label={t("Remove music link {number}", { number: index + 1 })}
+                      onClick={() => {
+                        const next = links.filter((_, position) => position !== index);
+                        setDraft({
+                          ...draft,
+                          entity: {
+                            ...draft.entity,
+                            mediaUrl: next[0] ?? "",
+                            mediaUrls: next.slice(1),
+                          },
+                        });
+                      }}
+                    >
+                      <Trash2 size={15} />
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                setDraft({
+                  ...draft,
+                  entity: {
+                    ...draft.entity,
+                    mediaUrls: [...(draft.entity.mediaUrls ?? []), ""],
+                  },
+                })
               }
-            />
+            >
+              <Plus size={15} />
+              {t("Add music link")}
+            </Button>
           </div>
           <div className="field md:col-span-2">
             <label htmlFor={`notes-${entry.id}`}>{t("Notes")}</label>
@@ -483,7 +548,7 @@ function EntryCard({
           {entry.notes}
         </p>
       )}
-      {entry.mediaUrl && <MediaPlayer key={entry.mediaUrl} id={entry.id} url={entry.mediaUrl} />}
+      <PieceMedia id={entry.id} mediaUrl={entry.mediaUrl} mediaUrls={entry.mediaUrls} />
       <div className="flex flex-wrap gap-2">
         {parts.map((part) => (
           <PartPill key={part.id} {...{ part, snapshot, busy, onEdit, editing, selectedPlayer }} />

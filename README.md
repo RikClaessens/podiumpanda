@@ -16,7 +16,7 @@ Create a group, add your players and organize multiple concerts in one place. Sh
 - **Stage planner:** design and save an online draft, then copy it into a concert in a locally opened group.
 - **Run sheet app:** edit an online draft, load a concert run sheet, or replace a concert run sheet with the saved draft.
 - **Concert guests:** add players for a single concert without changing the group roster.
-- **Music player:** listen to supported YouTube and Spotify links in the app, or open other links externally.
+- **Music player:** add multiple music links to a piece, listen to supported YouTube and Spotify links in the app, or open other links externally.
 
 Changes are shared with the group, and the latest shared edit can be undone. A group edit link grants access to view and edit its contents, so share it carefully. A separate group view-only link gives access to the group overview and all current and future concerts without editing access. Group links cannot currently be revoked or rotated.
 

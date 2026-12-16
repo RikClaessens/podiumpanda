@@ -300,3 +300,38 @@ export function MediaPlayer({ id, url }: { id: string; url: string }) {
     </div>
   );
 }
+
+export function PieceMedia({
+  id,
+  mediaUrl,
+  mediaUrls,
+}: {
+  id: string;
+  mediaUrl: string;
+  mediaUrls?: string[];
+}) {
+  const { t } = useLanguage();
+  const links = [mediaUrl, ...(mediaUrls ?? [])].filter(Boolean);
+  if (!links.length) return null;
+  return (
+    <div className="space-y-2">
+      {links.map((url, index) => (
+        <div
+          key={`${index}:${url}`}
+          className="space-y-1"
+          role={links.length > 1 ? "group" : undefined}
+          aria-label={
+            links.length > 1 ? t("Music link {number}", { number: index + 1 }) : undefined
+          }
+        >
+          {links.length > 1 && (
+            <p className="text-xs font-medium text-muted-foreground">
+              {t("Music link {number}", { number: index + 1 })}
+            </p>
+          )}
+          <MediaPlayer id={`${id}:${index}`} url={url} />
+        </div>
+      ))}
+    </div>
+  );
+}

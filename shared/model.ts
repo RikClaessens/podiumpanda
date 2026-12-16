@@ -31,6 +31,7 @@ export const entitySchema = z.discriminatedUnion("kind", [
     notes,
     durationMinutes: z.number().min(0).max(1440),
     mediaUrl: pieceLinkSchema,
+    mediaUrls: z.array(pieceLinkSchema.refine((value) => value !== "")).optional(),
     order: z.number().int().min(0),
     floorplanId: reference,
   }),
@@ -253,7 +254,14 @@ export function applyCommand(snapshot: Snapshot, command: Command): Snapshot {
       throw new DomainError("An existing item cannot change its type.");
     }
     entities = entities.filter((entity) => entity.id !== command.entity.id);
-    entities.push(command.entity);
+    entities.push(
+      existing?.kind === "entry" &&
+        command.entity.kind === "entry" &&
+        command.entity.mediaUrls === undefined &&
+        existing.mediaUrls !== undefined
+        ? { ...command.entity, mediaUrls: existing.mediaUrls }
+        : command.entity,
+    );
   } else if (command.type === "delete") {
     const target = entities.find((entity) => entity.id === command.id);
     if (!target) throw new DomainError("That item no longer exists.");

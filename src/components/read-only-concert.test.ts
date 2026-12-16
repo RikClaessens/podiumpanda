@@ -53,6 +53,7 @@ describe("read-only setlist", () => {
     if (entry.kind !== "entry" || part.kind !== "part") throw new Error("Invalid fixture");
     entry.notes = "Piece details";
     entry.mediaUrl = "https://example.com/music";
+    entry.mediaUrls = ["https://example.com/second"];
     part.notes = "Part details";
     snapshot.entities.push({
       kind: "assignment",
@@ -86,6 +87,7 @@ describe("read-only setlist", () => {
       "Part details",
       "Alex",
       "https://example.com/music",
+      "https://example.com/second",
       "Main stage",
     ]) {
       expect(markup).toContain(text);
