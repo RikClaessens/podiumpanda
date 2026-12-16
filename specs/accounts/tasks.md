@@ -387,8 +387,11 @@ Document account and anonymous use, rollout and recovery, operating costs and su
 - [x] DynamoDB point-in-time recovery is set to seven days and the impact on deleted personal records is disclosed.
 - [x] The dev SES sender domain, DKIM records, sandbox status and quotas were checked; signup and password-reset delivery to the verified dev recipient succeeded.
 - [ ] SES production sending access, monitoring and costs are checked before launch.
+  - On 2026-12-16, SES production sending and domain/DKIM verification were confirmed in eu-west-1. No CloudWatch alarms, SNS topics or AWS budgets were configured.
 - [x] Run `pnpm test`, `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check` and CDK synth. Resolve failures caused by this feature.
 - [x] In dev, the signup and password-reset email flows were exercised end-to-end, including delivered messages, email verification and password change.
 - [ ] Verify two-device signup/reset, import, synchronization, sign-out and deletion, including old shared links, anonymous migration, offline failures and large drafts. Enable production UI only after checks pass.
+  - On 2026-12-16, dev checks covered two-session language synchronization, account shortcut/settings import, a 466 KB draft round trip, offline error reporting, sign-out and completion of disposable-account deletion. The other release scenarios still need verification.
+  - On 2026-12-16, the owner requested production enablement while deferring monitoring; remaining unchecked release checks are not yet verified.
 
 **Test approach:** Record command results and manual dev-environment outcomes in the implementation handoff; inspect synthesized resources and verify actual SES delivery without production credentials in tests.

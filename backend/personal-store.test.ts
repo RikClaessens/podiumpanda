@@ -23,6 +23,28 @@ function transactItems(command: unknown) {
 }
 
 describe("account personal data", () => {
+  it("uses Cognito GUID subjects for settings, shortcuts and draft owners", async () => {
+    const sub = "00000000-0000-0000-0000-000000000001";
+    const { store, send } = setup([
+      { Item: { status: "active" } },
+      { Items: [] },
+      { Item: { status: "active" } },
+      { Items: [] },
+      {},
+    ]);
+    await expect(store.listSettings(sub)).resolves.toEqual([]);
+    await expect(store.listShortcuts(sub)).resolves.toEqual([]);
+    await expect(
+      store.putDraftPointer({ scope: "account", id: sub }, "stage-plan", randomUUID()),
+    ).resolves.toBeUndefined();
+    expect(send.mock.calls[0][0].input).toMatchObject({
+      Key: { PK: `ACCOUNT#${sub}`, SK: "META" },
+    });
+    await expect(
+      store.putDraftPointer({ scope: "anonymous", id: sub }, "stage-plan", randomUUID()),
+    ).rejects.toThrow();
+  });
+
   it("reads only validated shortcuts from the session account partition", async () => {
     const sub = randomUUID();
     const shortcut = {

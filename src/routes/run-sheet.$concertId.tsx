@@ -7,6 +7,7 @@ import { ofKind, orderedEntries, type ReadOnlyConcert } from "../../shared/model
 import { formatUiDate } from "../../shared/dates";
 import { RunSheetPageContent } from "../components/run-sheet";
 import { PandaLoading } from "../components/panda-loading";
+import { Picker } from "../components/picker";
 import { Button } from "../components/ui/button";
 import { MediaPlayer } from "../components/media-player";
 import { ApiError, getRunSheet } from "../lib/api";
@@ -117,7 +118,12 @@ function RunSheetPage() {
           </a>
           <h1 className="section-title">{t(view === "setlist" ? "Setlist" : "Floorplans")}</h1>
           {view === "setlist" ? (
-            <SharedSetlist data={query.data} concertId={concertId} sharingKey={key} />
+            <SharedSetlist
+              key={concertId}
+              data={query.data}
+              concertId={concertId}
+              sharingKey={key}
+            />
           ) : (
             <Suspense fallback={<PandaLoading label={t("Loading floorplans…")} />}>
               <Floorplans
@@ -145,8 +151,8 @@ function RunSheetPage() {
           <nav className="grid gap-3" aria-label={t("Concert planning")}>
             {(
               [
-                ["run-sheet", "Run sheet", CalendarDays],
                 ["setlist", "Setlist", ListMusic],
+                ["run-sheet", "Run sheet", CalendarDays],
                 ["floorplans", "Floorplans", LayoutGrid],
               ] as const
             ).map(([id, label, Icon]) => (
@@ -183,73 +189,127 @@ export function SharedSetlist({
   const players = ofKind(data, "player");
   const assignments = ofKind(data, "assignment");
   const plans = ofKind(data, "floorplan");
+  const [initialSelection] = useState(() => {
+    if (typeof window === "undefined") return { player: "", error: false };
+    try {
+      return {
+        player: window.localStorage.getItem(`podiumpanda.me.${concertId}`) ?? "",
+        error: false,
+      };
+    } catch {
+      return { player: "", error: true };
+    }
+  });
+  const [selectedPlayer, setSelectedPlayer] = useState(initialSelection.player);
+  const [storageError, setStorageError] = useState(initialSelection.error);
   if (!entries.length) return <p>{t("No pieces yet.")}</p>;
   return (
-    <ol className="space-y-2">
-      {entries.map((entry, index) => {
-        const entryParts = parts.filter((part) => part.entryId === entry.id);
-        return (
-          <li key={entry.id} className="piece-card space-y-2 rounded-xl border bg-card p-3">
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 className="min-w-0 font-semibold break-words">
-                {index + 1}. {entry.title}
-              </h2>
-              {entry.durationMinutes > 0 && (
-                <span className="shrink-0 text-sm text-muted-foreground">
-                  {entry.durationMinutes} min
-                </span>
-              )}
-            </div>
-            {entry.notes && (
-              <p className="whitespace-pre-wrap break-words text-sm">{entry.notes}</p>
-            )}
-            {entry.mediaUrl && <MediaPlayer id={entry.id} url={entry.mediaUrl} />}
-            {entry.floorplanId && plans.some((plan) => plan.id === entry.floorplanId) && (
-              <a
-                className="block text-sm text-primary underline"
-                href={link(concertId, sharingKey, "floorplans", entry.floorplanId)}
-              >
-                {t("Floorplan")}: {plans.find((plan) => plan.id === entry.floorplanId)?.name}
-              </a>
-            )}
-            {entryParts.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {entryParts.map((part) => {
-                  const assignedPlayers = players.filter((player) =>
-                    assignments.some(
-                      (assignment) =>
-                        assignment.partId === part.id && assignment.playerId === player.id,
-                    ),
-                  );
-                  return (
-                    <div
-                      key={part.id}
-                      className="max-w-full rounded-lg border px-2 py-1 text-sm dark:border-[#705b84] dark:bg-[#4b3560]"
-                    >
-                      <p className="break-words">
-                        {part.name}
-                        {assignedPlayers.length > 0 && (
-                          <span className="text-muted-foreground">
-                            {" · "}
-                            <strong className="font-bold">
-                              {assignedPlayers.map((player) => player.name).join(", ")}
-                            </strong>
-                          </span>
-                        )}
-                      </p>
-                      {part.notes && (
-                        <p className="whitespace-pre-wrap break-words text-muted-foreground">
-                          {part.notes}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
+    <div className="space-y-4">
+      <div className="field max-w-sm">
+        <label htmlFor="selected-player">{t("I’m playing as")}</label>
+        <Picker
+          id="selected-player"
+          className="min-w-44 max-w-full"
+          value={players.some((player) => player.id === selectedPlayer) ? selectedPlayer : ""}
+          onValueChange={(value) => {
+            setSelectedPlayer(value);
+            try {
+              window.localStorage.setItem(`podiumpanda.me.${concertId}`, value);
+              setStorageError(false);
+            } catch {
+              setStorageError(true);
+            }
+          }}
+          options={[
+            { value: "", label: t("Choose your name") },
+            ...players.map((player) => ({ value: player.id, label: player.name })),
+          ]}
+        />
+        {storageError && (
+          <p role="alert" className="text-sm text-destructive">
+            {t("Your player selection could not be remembered on this device.")}
+          </p>
+        )}
+      </div>
+      <ol className="space-y-2">
+        {entries.map((entry, index) => {
+          const entryParts = parts.filter((part) => part.entryId === entry.id);
+          return (
+            <li key={entry.id} className="piece-card space-y-2 rounded-xl border bg-card p-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="min-w-0 font-semibold break-words">
+                  {index + 1}. {entry.title}
+                </h2>
+                {entry.durationMinutes > 0 && (
+                  <span className="shrink-0 text-sm text-muted-foreground">
+                    {entry.durationMinutes} min
+                  </span>
+                )}
               </div>
-            )}
-          </li>
-        );
-      })}
-    </ol>
+              {entry.notes && (
+                <p className="whitespace-pre-wrap break-words text-sm">{entry.notes}</p>
+              )}
+              {entry.mediaUrl && <MediaPlayer id={entry.id} url={entry.mediaUrl} />}
+              {entry.floorplanId && plans.some((plan) => plan.id === entry.floorplanId) && (
+                <a
+                  className="block text-sm text-primary underline"
+                  href={link(concertId, sharingKey, "floorplans", entry.floorplanId)}
+                >
+                  {t("Floorplan")}: {plans.find((plan) => plan.id === entry.floorplanId)?.name}
+                </a>
+              )}
+              {entryParts.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {entryParts.map((part) => {
+                    const assignedPlayers = players.filter((player) =>
+                      assignments.some(
+                        (assignment) =>
+                          assignment.partId === part.id && assignment.playerId === player.id,
+                      ),
+                    );
+                    return (
+                      <div
+                        key={part.id}
+                        className="max-w-full rounded-lg border px-2 py-1 text-sm dark:border-[#705b84] dark:bg-[#4b3560]"
+                      >
+                        <p className="break-words">
+                          {part.name}
+                          {assignedPlayers.length > 0 && (
+                            <span className="text-muted-foreground">
+                              {" · "}
+                              <strong className="font-bold">
+                                {assignedPlayers.map((player, index) => (
+                                  <span key={player.id}>
+                                    {index > 0 && ", "}
+                                    <span
+                                      className={
+                                        player.id === selectedPlayer
+                                          ? "underline decoration-coral decoration-2 underline-offset-2"
+                                          : undefined
+                                      }
+                                    >
+                                      {player.name}
+                                    </span>
+                                  </span>
+                                ))}
+                              </strong>
+                            </span>
+                          )}
+                        </p>
+                        {part.notes && (
+                          <p className="whitespace-pre-wrap break-words text-muted-foreground">
+                            {part.notes}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }

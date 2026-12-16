@@ -11,7 +11,7 @@ import {
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { z } from "zod";
-import { draftKindSchema, draftSchema } from "../shared/personal.ts";
+import { cognitoSubSchema, draftKindSchema, draftSchema } from "../shared/personal.ts";
 import { HttpError } from "./store.ts";
 
 export const maxDraftBytes = 5 * 1024 * 1024;
@@ -248,7 +248,7 @@ export class DraftStore {
   }
 
   async deleteAccountObjects(accountId: string) {
-    const ownerPath = `account/${z.uuid().parse(accountId)}`;
+    const ownerPath = `account/${cognitoSubSchema.parse(accountId)}`;
     for (const prefix of [`staged/${ownerPath}/`, `drafts/${ownerPath}/`]) {
       let keyMarker: string | undefined;
       let versionIdMarker: string | undefined;
@@ -330,8 +330,8 @@ export class DraftStore {
   }
 
   private ownerPath(owner: DraftOwner) {
-    const id = z.uuid().parse(owner.id);
     const scope = z.enum(["account", "anonymous"]).parse(owner.scope);
+    const id = (scope === "account" ? cognitoSubSchema : z.uuid()).parse(owner.id);
     return `${scope}/${id}`;
   }
 }

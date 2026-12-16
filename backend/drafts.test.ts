@@ -38,7 +38,7 @@ function setup(
 
 describe("private staged drafts", () => {
   it("creates owner- and kind-scoped staging keys with bounded presigned uploads", async () => {
-    const owner = { scope: "account" as const, id: randomUUID() };
+    const owner = { scope: "account" as const, id: "00000000-0000-0000-0000-000000000001" };
     const { store, signer } = setup();
     const stage = await store.createStage(owner, "run-sheet");
     expect(stage.stagingId).toMatch(/^[0-9a-f-]{36}$/);
@@ -49,6 +49,10 @@ describe("private staged drafts", () => {
       ),
       5 * 1024 * 1024,
     );
+    await expect(store.deleteAccountObjects(owner.id)).resolves.toBeUndefined();
+    await expect(
+      store.createStage({ scope: "anonymous", id: owner.id }, "run-sheet"),
+    ).rejects.toThrow();
   });
 
   it("creates anonymous staging paths separately and provides read-only signed downloads", async () => {

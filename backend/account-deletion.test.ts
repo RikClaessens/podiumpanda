@@ -31,8 +31,23 @@ function setup(responses: unknown[] = []) {
 }
 
 describe("account deletion requests", () => {
+  it("processes a deletion job with a Cognito GUID subject", async () => {
+    const sub = "00000000-0000-0000-0000-000000000001";
+    const jobId = randomUUID();
+    const { service } = setup([
+      { Item: { accountId: sub, status: "queued", progress: "queued" } },
+      { Item: { status: "deleting" } },
+      {},
+      {},
+    ]);
+    await expect(service.getJob(jobId)).resolves.toMatchObject({ accountId: sub });
+    await expect(service.getAccount(sub)).resolves.toMatchObject({ status: "deleting" });
+    await expect(service.complete(jobId, sub)).resolves.toBeUndefined();
+    await expect(service.fail(jobId, sub)).resolves.toBeUndefined();
+  });
+
   it("durably queues a job and atomically marks the account deleting and revokes sessions", async () => {
-    const sub = randomUUID();
+    const sub = "00000000-0000-0000-0000-000000000001";
     const { service, send, queue } = setup([{}]);
     const result = await service.request(sub);
     expect(result.jobId).toMatch(/^[0-9a-f-]{36}$/);
@@ -97,7 +112,7 @@ describe("account deletion requests", () => {
   });
 
   it("requeues a failed cleanup only with the valid progress receipt", async () => {
-    const sub = randomUUID();
+    const sub = "00000000-0000-0000-0000-000000000001";
     const jobId = randomUUID();
     const receipt = "r".repeat(43);
     const failedJob = {
@@ -137,7 +152,7 @@ describe("account deletion requests", () => {
   });
 
   it("deletes only account-owned personal records and indexed sessions across query pages", async () => {
-    const sub = randomUUID();
+    const sub = "00000000-0000-0000-0000-000000000001";
     const shortcutId = randomUUID();
     const sessionKey = "a".repeat(64);
     const { service, send } = setup([

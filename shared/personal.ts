@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { groupIconSchema, snapshotSchema } from "./model";
 
+export const cognitoSubSchema = z.guid();
+
 const sharingKeySchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const shortcutFields = {
   id: z.uuid(),

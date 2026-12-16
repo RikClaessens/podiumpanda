@@ -7,6 +7,7 @@ import {
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
+import { cognitoSubSchema } from "../shared/personal.ts";
 import { tokenHash } from "./store.ts";
 
 const sessionToken = /^[A-Za-z0-9_-]{43}$/;
@@ -159,7 +160,7 @@ export class SessionStore {
       }),
     );
     if (!result.Item) return;
-    const sub = z.uuid().parse(result.Item.sub);
+    const sub = cognitoSubSchema.parse(result.Item.sub);
     await this.db.send(
       new TransactWriteCommand({
         TransactItems: [

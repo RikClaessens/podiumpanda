@@ -17,6 +17,7 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import { SendMessageCommand, SQSClient } from "@aws-sdk/client-sqs";
 import { z } from "zod";
+import { cognitoSubSchema } from "../shared/personal.ts";
 import { DraftStore } from "./drafts.ts";
 import { HttpError, tokenHash, validToken } from "./store.ts";
 
@@ -84,7 +85,7 @@ export class AccountDeletionService {
   }
 
   async request(sub: string) {
-    const accountId = z.uuid().parse(sub);
+    const accountId = cognitoSubSchema.parse(sub);
     if (!this.queue) throw new Error("Account deletion queue must be configured.");
     const jobId = randomUUID();
     const receipt = randomBytes(32).toString("base64url");
@@ -163,7 +164,7 @@ export class AccountDeletionService {
     if (!result.Item) return null;
     return z
       .object({
-        accountId: z.uuid().optional(),
+        accountId: cognitoSubSchema.optional(),
         status: jobStatus,
         progress: jobProgress,
       })
@@ -171,7 +172,7 @@ export class AccountDeletionService {
   }
 
   async getAccount(sub: string): Promise<DeletionAccount | null> {
-    const accountId = z.uuid().parse(sub);
+    const accountId = cognitoSubSchema.parse(sub);
     const result = await this.db.send(
       new GetCommand({
         TableName: this.table,
@@ -230,7 +231,7 @@ export class AccountDeletionService {
   }
 
   async deleteAccountRecords(sub: string) {
-    const accountId = z.uuid().parse(sub);
+    const accountId = cognitoSubSchema.parse(sub);
     let startKey: Record<string, unknown> | undefined;
     do {
       const result = await this.db.send(
@@ -263,7 +264,7 @@ export class AccountDeletionService {
   }
 
   async complete(jobId: string, sub: string) {
-    const accountId = z.uuid().parse(sub);
+    const accountId = cognitoSubSchema.parse(sub);
     await this.db.send(
       new TransactWriteCommand({
         TransactItems: [
@@ -302,7 +303,7 @@ export class AccountDeletionService {
   }
 
   async fail(jobId: string, sub: string) {
-    const accountId = z.uuid().parse(sub);
+    const accountId = cognitoSubSchema.parse(sub);
     await this.db.send(
       new TransactWriteCommand({
         TransactItems: [
@@ -373,7 +374,7 @@ export class AccountDeletionService {
     const progress = jobProgress.parse(item.progress);
     if (status !== "failed") return { status, progress };
     if (!this.queue) throw new Error("Account deletion queue must be configured.");
-    const accountId = z.uuid().parse(item.accountId);
+    const accountId = cognitoSubSchema.parse(item.accountId);
     await this.queue.enqueue(id);
     try {
       await this.db.send(

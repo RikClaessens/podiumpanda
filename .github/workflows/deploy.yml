@@ -47,6 +47,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+        env:
+          VITE_ACCOUNTS_ENABLED: ${{ vars.ACCOUNTS_ENABLED || 'false' }}
       - name: Configure deployment credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
@@ -87,4 +89,13 @@ jobs:
       - name: Deploy
         env:
           STAGE: ${{ inputs.stage || 'dev' }}
-        run: pnpm cdk deploy --all --require-approval never --context "stage=$STAGE"
+          ACCOUNTS_ENABLED: ${{ vars.ACCOUNTS_ENABLED || 'false' }}
+          ACCOUNT_DEV_ORIGIN: ${{ vars.ACCOUNT_DEV_ORIGIN }}
+        shell: bash
+        run: |
+          contexts=(--context "stage=$STAGE" --context "accountsEnabled=$ACCOUNTS_ENABLED")
+          if [[ "$STAGE" == dev && "$ACCOUNTS_ENABLED" == true ]]; then
+            [[ -n "$ACCOUNT_DEV_ORIGIN" ]] || { echo "ACCOUNT_DEV_ORIGIN must be set when dev accounts are enabled" >&2; exit 1; }
+            contexts+=(--context "accountDevOrigin=$ACCOUNT_DEV_ORIGIN")
+          fi
+          pnpm cdk deploy --all --require-approval never "${contexts[@]}"

@@ -63,7 +63,7 @@ at the development CloudFront API and set `VITE_ACCOUNTS_ENABLED=true`; do not p
 tests at production. The account UI is hidden by default. Localhost is allowed for development;
 for a hosted development frontend, set `accountDevOrigin` to its exact HTTPS origin.
 
-Deploy accounts in development only:
+Account rollout:
 
 1. Deploy `PodiumPanda-Feedback` in `eu-west-1`, then verify the `podiumpanda.com` SES identity
    and DKIM records. Confirm SES sending access, sandbox restrictions, quotas and delivery.
@@ -73,9 +73,15 @@ Deploy accounts in development only:
    `accountDevOrigin` is the exact HTTPS origin serving the frontend. The `accountsEnabled`
    context controls Cognito registration; the Vite flag controls whether the frontend exposes the
    account UI.
-3. Before production, verify real email delivery and the complete two-device, import, sharing,
-   draft, sign-out and deletion flows. Keep production's UI hidden and registration disabled until
-   those checks and SES production sending approval are complete.
+3. Before production, review real email delivery, monitoring and the complete two-device, import,
+   sharing, draft, sign-out and deletion flows. Track any release checks explicitly deferred by the
+   owner in the account task list.
+
+For GitHub Actions deployments, set the `ACCOUNTS_ENABLED` environment variable to `true` or
+`false` separately for each GitHub environment. It controls both the frontend build and Cognito
+registration and defaults to `false` when unset. When enabling dev accounts, also set the dev
+environment variable `ACCOUNT_DEV_ORIGIN` to the exact HTTPS frontend origin. These settings must
+be in place before the next deployment to avoid disabling accounts again.
 
 Example (replace `<dev-profile>` with the authorized AWS profile):
 
@@ -85,9 +91,11 @@ VITE_ACCOUNTS_ENABLED=false pnpm build
 pnpm cdk deploy PodiumPanda-dev --profile <dev-profile> -c stage=dev -c accountsEnabled=false --require-approval never
 VITE_ACCOUNTS_ENABLED=true pnpm build
 pnpm cdk deploy PodiumPanda-dev --profile <dev-profile> -c stage=dev -c accountsEnabled=true -c accountDevOrigin=https://dulpdg2xmot4c.cloudfront.net --require-approval never
+VITE_ACCOUNTS_ENABLED=true pnpm build
+pnpm cdk deploy PodiumPanda-prod --profile <prod-profile> -c stage=prod -c accountsEnabled=true --require-approval never
 ```
 
-For rollback, rebuild and deploy with `VITE_ACCOUNTS_ENABLED=false` first, then deploy the dev
+For rollback, rebuild and deploy with `VITE_ACCOUNTS_ENABLED=false` first, then deploy the relevant
 stack with `-c accountsEnabled=false` to stop new registrations. This leaves existing account
 resources and data retained; do not delete the retained user pool, DynamoDB table or draft bucket.
 Monitor Cognito, SES, Lambda, DynamoDB, S3 and SQS usage, and configure alarms for ongoing account

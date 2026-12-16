@@ -9,6 +9,7 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
 import {
+  cognitoSubSchema,
   draftKindSchema,
   settingSchema,
   shortcutSchema,
@@ -36,7 +37,7 @@ export class PersonalStore {
   }
 
   private ownerKey(owner: { scope: "account" | "anonymous"; id: string }) {
-    const id = z.uuid().parse(owner.id);
+    const id = (owner.scope === "account" ? cognitoSubSchema : z.uuid()).parse(owner.id);
     const prefix = owner.scope === "account" ? "ACCOUNT" : "ANON";
     return { PK: `${prefix}#${id}`, SK: "META" };
   }

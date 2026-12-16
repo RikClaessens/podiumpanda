@@ -10,6 +10,7 @@ import {
   SignUpCommand,
 } from "@aws-sdk/client-cognito-identity-provider";
 import { z } from "zod";
+import { cognitoSubSchema } from "../shared/personal.ts";
 
 type AuthCommand =
   | AdminGetUserCommand
@@ -24,7 +25,6 @@ type AuthClient = { send: (command: AuthCommand) => Promise<unknown> };
 const emailSchema = z.email().max(254);
 const passwordSchema = z.string().min(1).max(256);
 const codeSchema = z.string().trim().min(1).max(64);
-const cognitoSubSchema = z.guid();
 const localeSchema = z.enum(["en", "nl"]);
 
 export class UnverifiedEmailError extends Error {

@@ -94,7 +94,7 @@ describe("server sessions", () => {
 
   it("revokes both the hashed session and its account cleanup index", async () => {
     const token = "B".repeat(43);
-    const sub = randomUUID();
+    const sub = "00000000-0000-0000-0000-000000000001";
     const { store, send } = setup([{ Item: { sub } }, {}]);
     await store.revoke(token);
     expect(send.mock.calls[0][0]).toBeInstanceOf(GetCommand);
