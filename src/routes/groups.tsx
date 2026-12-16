@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { GroupCards } from "../components/group-cards";
 import { useLanguage } from "../lib/language";
-import { recentGroups } from "../lib/local";
+import { allRecentGroups } from "../lib/local";
 import { useAccount } from "../lib/account";
 import { useAccountShortcuts } from "../lib/account-data";
 
@@ -14,7 +14,7 @@ function GroupsPage() {
   const saved = useAccountShortcuts();
   const [initial] = useState(() => {
     try {
-      return { groups: recentGroups(), error: "" };
+      return { groups: allRecentGroups(), error: "" };
     } catch (error) {
       return {
         groups: [],
@@ -36,7 +36,9 @@ function GroupsPage() {
             <p className="text-sm text-muted-foreground">{t("Loading your saved shortcuts…")}</p>
           )}
           {(account.authenticated
-            ? saved.shortcuts.filter((item) => item.kind === "group")
+            ? saved.shortcuts.filter(
+                (item) => item.kind === "group" || item.kind === "group-read-only",
+              )
             : initial.groups
           ).length === 0 && (
             <p className="text-muted-foreground">
@@ -46,9 +48,9 @@ function GroupsPage() {
           <GroupCards
             groups={
               account.authenticated
-                ? saved.shortcuts
-                    .filter((item) => item.kind === "group")
-                    .map(({ kind: _kind, ...group }) => group)
+                ? saved.shortcuts.filter(
+                    (item) => item.kind === "group" || item.kind === "group-read-only",
+                  )
                 : initial.groups
             }
           />

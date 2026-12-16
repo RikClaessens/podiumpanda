@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Check, Eye, Share2, Users } from "lucide-react";
-import { shareRunSheet } from "../lib/api";
-import { groupSharingLink, sharingLink } from "../lib/local";
+import { shareGroupView, shareRunSheet } from "../lib/api";
+import { groupSharingLink, groupViewSharingLink, sharingLink } from "../lib/local";
 import { useLanguage } from "../lib/language";
 import { Button } from "./ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
@@ -12,9 +12,7 @@ export function ShareMenu({
   concertId,
   groupId,
   editorKey,
-}: {
-  concertId: string;
-  groupId?: string;
+}: ({ concertId: string; groupId?: string } | { concertId?: never; groupId: string }) & {
   editorKey: string;
 }) {
   const { t, dynamic } = useLanguage();
@@ -27,12 +25,17 @@ export function ShareMenu({
     setMessage("");
     let link = "";
     try {
-      link =
-        kind === "edit"
-          ? groupId
-            ? groupSharingLink(groupId, editorKey)
-            : sharingLink(concertId, editorKey)
-          : `${window.location.origin}/run-sheet/${concertId}#key=${(await shareRunSheet(concertId, editorKey)).key}`;
+      if (kind === "edit") {
+        if (groupId) link = groupSharingLink(groupId, editorKey);
+        else if (concertId) link = sharingLink(concertId, editorKey);
+        else throw new Error("A group or concert is required for sharing.");
+      } else if (concertId) {
+        link = `${window.location.origin}/run-sheet/${concertId}#key=${(await shareRunSheet(concertId, editorKey)).key}`;
+      } else if (groupId) {
+        link = groupViewSharingLink(groupId, (await shareGroupView(groupId, editorKey)).key);
+      } else {
+        throw new Error("A group or concert is required for sharing.");
+      }
       await navigator.clipboard.writeText(link);
       setCopied(kind);
       setTimeout(() => setCopied((current) => (current === kind ? null : current)), 2500);
@@ -93,9 +96,11 @@ export function ShareMenu({
           "view",
           <Eye size={16} />,
           t("Copy view-only link"),
-          t(
-            "Anyone with this link can see the run sheet, setlist, floorplans and player assignments.",
-          ),
+          groupId && !concertId
+            ? t("Anyone with this link can view this group and its concerts, but cannot edit them.")
+            : t(
+                "Anyone with this link can see the run sheet, setlist, floorplans and player assignments.",
+              ),
         )}
         {message && (
           <output className="px-1 text-xs break-all select-all text-destructive">{message}</output>

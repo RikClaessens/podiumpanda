@@ -42,11 +42,58 @@ describe("account shortcuts", () => {
     const shortcut = {
       id: randomUUID(),
       key,
-      title: "Read-only concert",
+      title: "Editable concert",
       visitedAt: "2026-12-15T12:00:00Z",
-      kind: "concert-read-only" as const,
+      kind: "concert-edit" as const,
     };
     await saveAccountShortcut(api, shortcut);
     expect(api.mutate).toHaveBeenCalledWith(`/api/me/shortcuts/${shortcut.id}`, shortcut, "PUT");
+  });
+
+  it("imports a view-only group without overwriting an existing edit shortcut", async () => {
+    const shortcut = {
+      id: randomUUID(),
+      key,
+      title: "Read-only group",
+      icon: "users" as const,
+      visitedAt: "2026-12-15T12:00:00Z",
+      kind: "group-read-only" as const,
+    };
+    const api = {
+      mutate: vi.fn().mockResolvedValue({
+        items: [{ type: "shortcut", id: shortcut.id, status: "existing" }],
+      }),
+    };
+    await saveAccountShortcut(api, shortcut);
+    expect(api.mutate).toHaveBeenCalledWith(
+      "/api/me/import",
+      { shortcuts: [shortcut], settings: [] },
+      "POST",
+    );
+    api.mutate.mockResolvedValue({
+      items: [{ type: "shortcut", id: shortcut.id, status: "failed", error: "Try again." }],
+    });
+    await expect(saveAccountShortcut(api, shortcut)).rejects.toThrow("Try again.");
+  });
+
+  it("does not overwrite an editable concert when visiting it through a group view", async () => {
+    const shortcut = {
+      id: randomUUID(),
+      key,
+      title: "Concert",
+      visitedAt: "2026-12-15T12:00:00Z",
+      kind: "concert-read-only" as const,
+    };
+    const api = {
+      mutate: vi.fn().mockResolvedValue({
+        items: [{ type: "shortcut", id: shortcut.id, status: "existing" }],
+      }),
+    };
+    await saveAccountShortcut(api, shortcut);
+    expect(api.mutate).toHaveBeenCalledWith(
+      "/api/me/import",
+      { shortcuts: [shortcut], settings: [] },
+      "POST",
+    );
   });
 });

@@ -44,6 +44,8 @@ function store() {
     undo: vi.fn().mockResolvedValue(fixture()),
     createGroup: vi.fn().mockResolvedValue({ id: randomUUID(), key: "a".repeat(43) }),
     readGroup: vi.fn(),
+    shareGroupView: vi.fn(),
+    readGroupView: vi.fn(),
     editGroup: vi.fn(),
     createGroupConcert: vi.fn(),
     shareRunSheet: vi.fn(),
@@ -52,6 +54,27 @@ function store() {
 }
 
 describe("HTTP concert interface", () => {
+  it("only creates group view links via the editor route and only reads the view route", async () => {
+    const db = store();
+    const id = randomUUID();
+    const key = "a".repeat(43);
+    db.shareGroupView.mockResolvedValue({ key: "b".repeat(43) });
+    db.readGroupView.mockResolvedValue({ group: {}, concerts: [] });
+    const handler = createHandler(db);
+    expect(
+      (await handler(event("POST", `/api/groups/${id}/view-share`, undefined, key))).statusCode,
+    ).toBe(200);
+    expect(db.shareGroupView).toHaveBeenCalledWith(id, key);
+    expect((await handler(event("GET", `/api/group-views/${id}`, undefined, key))).statusCode).toBe(
+      200,
+    );
+    expect(db.readGroupView).toHaveBeenCalledWith(id, key);
+    expect((await handler(event("PATCH", `/api/group-views/${id}`, "{}", key))).statusCode).toBe(
+      405,
+    );
+    expect((await handler(event("GET", `/api/group-views/${id}`))).statusCode).toBe(401);
+  });
+
   it("routes registration and verification without leaking provider errors", async () => {
     const auth = {
       register: vi.fn().mockResolvedValue(undefined),

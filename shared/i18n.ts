@@ -83,6 +83,13 @@ export const dutch = {
   "Could not create the view-only link.": "De kijklink kon niet worden gemaakt.",
   "Anyone with this link can see the run sheet, setlist, floorplans and player assignments.":
     "Iedereen met deze link kan het draaiboek, de setlist, plattegronden en spelersindelingen bekijken.",
+  "Anyone with this link can view this group and its concerts, but cannot edit them.":
+    "Iedereen met deze link kan deze groep en de concerten bekijken, maar niet bewerken.",
+  "Open the complete group sharing link to continue.":
+    "Open de volledige groepslink om verder te gaan.",
+  "Could not load this group.": "Deze groep kon niet worden geladen.",
+  "Could not save your group.": "Je groep kon niet worden opgeslagen.",
+  "No concerts yet.": "Er zijn nog geen concerten.",
   "Concert overview": "Concertoverzicht",
   "Concert planning": "Concertplanning",
   "Loading floorplans…": "Plattegronden laden…",

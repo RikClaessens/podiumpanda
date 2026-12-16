@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { GroupCards } from "../components/group-cards";
-import { forget, recents, recentGroups, type Recent } from "../lib/local";
+import { forget, recents, allRecentGroups, type Recent } from "../lib/local";
 import { apps } from "../lib/apps";
 import { AppCard } from "../components/app-card";
 import { useAccount } from "../lib/account";
@@ -30,7 +30,7 @@ function HomeContent() {
   const saved = useAccountShortcuts();
   const [initial] = useState(() => {
     try {
-      return { recent: recents(), groups: recentGroups(), error: "" };
+      return { recent: recents(), groups: allRecentGroups(), error: "" };
     } catch (error) {
       return {
         recent: [],
@@ -41,9 +41,7 @@ function HomeContent() {
   });
   const [recent, setRecent] = useState<Recent[]>(initial.recent);
   const groups = account.authenticated
-    ? saved.shortcuts
-        .filter((item) => item.kind === "group")
-        .map(({ kind: _kind, ...group }) => group)
+    ? saved.shortcuts.filter((item) => item.kind === "group" || item.kind === "group-read-only")
     : initial.groups;
   const concerts = account.authenticated
     ? saved.shortcuts.filter(

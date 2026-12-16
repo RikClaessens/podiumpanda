@@ -18,7 +18,7 @@ Create a group, add your players and organize multiple concerts in one place. Sh
 - **Concert guests:** add players for a single concert without changing the group roster.
 - **Music player:** listen to supported YouTube and Spotify links in the app, or open other links externally.
 
-Changes are shared with the group, and the latest shared edit can be undone. Anyone with the group link can view and edit its contents, so share it carefully; links cannot currently be revoked or rotated.
+Changes are shared with the group, and the latest shared edit can be undone. A group edit link grants access to view and edit its contents, so share it carefully. A separate group view-only link gives access to the group overview and all current and future concerts without editing access. Group links cannot currently be revoked or rotated.
 
 Read-only concert links, including existing run sheet links, provide access to the run sheet, setlist details and music links, floorplans, players and assignments. Preferences are not included. Anyone with the link can share it further; read-only links cannot currently be revoked or rotated.
 

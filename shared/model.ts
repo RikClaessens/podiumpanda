@@ -147,6 +147,10 @@ export const groupSnapshotSchema = z.object({
   group: groupSchema,
   concerts: z.array(concertSchema),
 });
+export const readOnlyGroupSchema = z.object({
+  group: groupSchema.pick({ id: true, name: true, icon: true, players: true }),
+  concerts: z.array(concertSchema.pick({ id: true, title: true, date: true })),
+});
 export type Group = z.infer<typeof groupSchema>;
 export const groupEditSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("name"), expectedRevision: z.number().int().nonnegative(), name }),

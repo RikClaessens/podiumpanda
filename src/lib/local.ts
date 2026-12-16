@@ -15,6 +15,7 @@ export type Recent = z.infer<typeof recentSchema>[number];
 export type RecentGroup = z.infer<typeof recentGroupSchema>[number];
 const storageKey = "podiumpanda.recents.v1";
 const groupStorageKey = "podiumpanda.groups.v1";
+const readOnlyGroupStorageKey = "podiumpanda.groups.read-only.v1";
 
 export function recentGroups(): RecentGroup[] {
   const raw = localStorage.getItem(groupStorageKey);
@@ -32,6 +33,33 @@ export function rememberGroup(group: RecentGroup) {
     JSON.stringify([group, ...recentGroups().filter((item) => item.id !== group.id)].slice(0, 50)),
   );
 }
+export function recentReadOnlyGroups(): RecentGroup[] {
+  const raw = localStorage.getItem(readOnlyGroupStorageKey);
+  if (!raw) return [];
+  const parsed = recentGroupSchema.safeParse(JSON.parse(raw));
+  if (!parsed.success)
+    throw new Error(
+      "Saved group shortcuts are unreadable. Browser storage can be cleared to reset them.",
+    );
+  return parsed.data;
+}
+export function rememberReadOnlyGroup(group: RecentGroup) {
+  localStorage.setItem(
+    readOnlyGroupStorageKey,
+    JSON.stringify(
+      [group, ...recentReadOnlyGroups().filter((item) => item.id !== group.id)].slice(0, 50),
+    ),
+  );
+}
+export function allRecentGroups() {
+  const editable = recentGroups();
+  return [
+    ...editable.map((group) => ({ ...group, kind: "group" as const })),
+    ...recentReadOnlyGroups()
+      .filter((group) => !editable.some((item) => item.id === group.id))
+      .map((group) => ({ ...group, kind: "group-read-only" as const })),
+  ];
+}
 export function forgetGroup(id: string) {
   localStorage.setItem(
     groupStorageKey,
@@ -40,6 +68,9 @@ export function forgetGroup(id: string) {
 }
 export function groupSharingLink(id: string, key: string) {
   return `${window.location.origin}/g/${id}#key=${key}`;
+}
+export function groupViewSharingLink(id: string, key: string) {
+  return `${window.location.origin}/g/${id}?view=read#${new URLSearchParams({ key })}`;
 }
 export function readGroupKey(id: string) {
   return (

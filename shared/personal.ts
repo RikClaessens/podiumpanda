@@ -18,6 +18,7 @@ export const legacyGroupShortcutSchema = legacyConcertShortcutSchema.extend({
 
 export const shortcutSchema = z.discriminatedUnion("kind", [
   legacyGroupShortcutSchema.extend({ kind: z.literal("group") }),
+  legacyGroupShortcutSchema.extend({ kind: z.literal("group-read-only") }),
   legacyConcertShortcutSchema.extend({ kind: z.literal("concert-edit") }),
   legacyConcertShortcutSchema.extend({ kind: z.literal("concert-read-only") }),
 ]);

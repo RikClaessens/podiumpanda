@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { z } from "zod";
 import { formatUiDate } from "../../shared/dates";
 import type { GroupEdit, GroupIcon as GroupIconName, OfKind } from "../../shared/model";
@@ -12,19 +12,30 @@ import { DeleteButton } from "../components/editors";
 import { EditToggle } from "../components/edit-toggle";
 import { PandaLoading } from "../components/panda-loading";
 import { GroupIcon, GroupIconPicker } from "../components/group-icon";
+import { GroupView } from "../components/group-view";
+import { ShareMenu } from "../components/share-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 import { createGroupConcert, editGroup, getGroup } from "../lib/api";
-import { forgetGroup, groupSharingLink, readGroupKey, rememberGroup } from "../lib/local";
+import { forgetGroup, readGroupKey, rememberGroup } from "../lib/local";
 import { useLanguage } from "../lib/language";
 import { useAccount } from "../lib/account";
 import { accountShortcutForGroup, saveAccountShortcut } from "../lib/account-shortcuts";
 import { useAccountShortcuts } from "../lib/account-data";
 
-export const Route = createFileRoute("/g/$groupId")({ component: GroupPage, ssr: false });
+export const Route = createFileRoute("/g/$groupId")({
+  component: GroupPage,
+  ssr: false,
+  validateSearch: z.object({ view: z.enum(["read"]).optional().catch(undefined) }),
+});
 
 function GroupPage() {
   const { groupId } = Route.useParams();
-  return <GroupWorkspace key={groupId} groupId={groupId} />;
+  const { view } = Route.useSearch();
+  return view === "read" ? (
+    <GroupView key={groupId} groupId={groupId} />
+  ) : (
+    <GroupWorkspace key={groupId} groupId={groupId} />
+  );
 }
 
 function GroupWorkspace({ groupId }: { groupId: string }) {
@@ -61,7 +72,6 @@ function GroupWorkspace({ groupId }: { groupId: string }) {
     icon: GroupIconName;
     revision: number;
   } | null>(null);
-  const [copied, setCopied] = useState(false);
   const queryKey = ["group", groupId, key];
   const query = useQuery({
     queryKey,
@@ -299,23 +309,7 @@ function GroupWorkspace({ groupId }: { groupId: string }) {
               </div>
             </PopoverContent>
           </Popover>
-          <Button
-            variant="outline"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(groupSharingLink(groupId, key));
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2500);
-              } catch {
-                setMessage(
-                  `${t("Could not copy automatically. Your sharing link:")} ${groupSharingLink(groupId, key)}`,
-                );
-              }
-            }}
-          >
-            <Copy size={16} />
-            {copied ? t("Copied") : t("Share group")}
-          </Button>
+          <ShareMenu groupId={groupId} editorKey={key} />
         </div>
       </header>
       {(message || query.error) && (

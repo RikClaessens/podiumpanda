@@ -39,6 +39,8 @@ type Store = Pick<
   | "undo"
   | "createGroup"
   | "readGroup"
+  | "shareGroupView"
+  | "readGroupView"
   | "editGroup"
   | "createGroupConcert"
   | "shareRunSheet"
@@ -501,24 +503,32 @@ export function createHandler(
       if (method === "POST" && event.rawPath === "/api/concerts") {
         return json(201, await store.create(createConcertSchema.parse(bodyOf(event))));
       }
-      const groupMatch = /^\/api\/groups\/([^/]+)(?:\/(concerts))?$/.exec(event.rawPath);
+      const groupMatch = /^\/api\/groups\/([^/]+)(?:\/(concerts|view-share))?$/.exec(event.rawPath);
+      const groupViewMatch = /^\/api\/group-views\/([^/]+)$/.exec(event.rawPath);
       const match = /^\/api\/concerts\/([^/]+)(?:\/(history|undo|run-sheet-share))?$/.exec(
         event.rawPath,
       );
       const runSheetMatch = /^\/api\/run-sheets\/([^/]+)$/.exec(event.rawPath);
-      if (!match && !groupMatch && !runSheetMatch) return json(404, { error: "Route not found." });
-      const id = z.uuid().parse((groupMatch ?? match ?? runSheetMatch)![1]);
+      if (!match && !groupMatch && !groupViewMatch && !runSheetMatch)
+        return json(404, { error: "Route not found." });
+      const id = z.uuid().parse((groupMatch ?? groupViewMatch ?? match ?? runSheetMatch)![1]);
       const authorization = event.headers.authorization;
       if (!authorization?.startsWith("Bearer "))
         throw new HttpError(401, "A sharing key is required.");
       const token = authorization.slice(7);
       if (!/^[A-Za-z0-9_-]{43}$/.test(token))
         throw new HttpError(401, "The sharing key is malformed.");
+      if (groupViewMatch) {
+        if (method === "GET") return json(200, await store.readGroupView(id, token));
+        return json(405, { error: "Method not allowed." });
+      }
       if (runSheetMatch) {
         if (method === "GET") return json(200, await store.readRunSheet(id, token));
         return json(405, { error: "Method not allowed." });
       }
       if (groupMatch) {
+        if (method === "POST" && groupMatch[2] === "view-share")
+          return json(200, await store.shareGroupView(id, token));
         if (method === "GET" && !groupMatch[2]) return json(200, await store.readGroup(id, token));
         if (method === "PATCH" && !groupMatch[2])
           return json(200, await store.editGroup(id, token, groupEditSchema.parse(bodyOf(event))));

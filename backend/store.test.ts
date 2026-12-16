@@ -9,6 +9,113 @@ import { applyCommand, groupEditSchema } from "../shared/model";
 afterEach(() => vi.restoreAllMocks());
 
 describe("DynamoDB concert storage", () => {
+  it("shares a group and its concerts without granting edit access or exposing private data", async () => {
+    const snapshot = fixture();
+    const groupId = randomUUID();
+    const editorKey = "a".repeat(43);
+    const group = {
+      id: groupId,
+      name: "Test group",
+      icon: "users",
+      revision: 1,
+      players: [],
+      concertIds: [snapshot.concert.id],
+      tokenHash: tokenHash(editorKey),
+    };
+    const concert = {
+      ...snapshot.concert,
+      groupId,
+      notes: "Private notes",
+      tokenHash: tokenHash(editorKey),
+    };
+    const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: "eu-west-1" }));
+    const responses: unknown[] = [{ Item: group }, {}];
+    vi.spyOn(client, "send").mockImplementation(() => Promise.resolve(responses.shift()));
+    const store = new ConcertStore("Concerts", client);
+    const { key } = await store.shareGroupView(groupId, editorKey);
+    expect(key).not.toBe(editorKey);
+    const sharedGroup = { ...group, viewTokenHash: tokenHash(key) };
+    responses.push({ Item: sharedGroup }, { Item: concert }, { Item: sharedGroup });
+    const view = await store.readGroupView(groupId, key);
+    expect(view).toEqual({
+      group: { id: groupId, name: "Test group", icon: "users", players: [] },
+      concerts: [{ id: snapshot.concert.id, title: concert.title, date: concert.date }],
+    });
+    expect(JSON.stringify(view)).not.toContain("Private notes");
+    responses.push({ Item: sharedGroup });
+    await expect(store.readGroup(groupId, key)).rejects.toMatchObject({ status: 404 });
+    responses.push({ Item: sharedGroup });
+    await expect(store.shareGroupView(groupId, key)).rejects.toMatchObject({ status: 404 });
+    responses.push({ Item: sharedGroup });
+    await expect(
+      store.editGroup(
+        groupId,
+        key,
+        groupEditSchema.parse({ type: "name", name: "Changed", expectedRevision: 1 }),
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+    responses.push(
+      { Item: concert },
+      { Item: sharedGroup },
+      { Item: sharedGroup },
+      { Items: snapshot.entities },
+      { Item: concert },
+      { Item: sharedGroup },
+      { Item: sharedGroup },
+    );
+    const concertView = await store.readRunSheet(concert.id, key);
+    expect(concertView.title).toBe(concert.title);
+    expect(JSON.stringify(concertView)).not.toContain("Private notes");
+    const futureConcert = { ...concert, id: randomUUID(), title: "Future concert" };
+    const updatedGroup = {
+      ...sharedGroup,
+      revision: 2,
+      concertIds: [...sharedGroup.concertIds, futureConcert.id],
+    };
+    responses.push(
+      { Item: updatedGroup },
+      { Item: concert },
+      { Item: futureConcert },
+      { Item: updatedGroup },
+    );
+    expect((await store.readGroupView(groupId, key)).concerts.map((item) => item.title)).toEqual([
+      concert.title,
+      futureConcert.title,
+    ]);
+    responses.push(
+      { Item: futureConcert },
+      { Item: updatedGroup },
+      { Item: updatedGroup },
+      { Items: snapshot.entities },
+      { Item: futureConcert },
+      { Item: updatedGroup },
+      { Item: updatedGroup },
+    );
+    expect((await store.readRunSheet(futureConcert.id, key)).title).toBe("Future concert");
+    responses.push({ Item: concert });
+    await expect(store.read(concert.id, key)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("rejects a group view key for a concert outside that group", async () => {
+    const snapshot = fixture();
+    const groupId = randomUUID();
+    const key = "a".repeat(43);
+    const group = {
+      id: groupId,
+      name: "Group",
+      revision: 1,
+      players: [],
+      concertIds: [],
+      viewTokenHash: tokenHash(key),
+    };
+    const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: "eu-west-1" }));
+    const responses = [{ Item: { ...snapshot.concert, groupId } }, { Item: group }];
+    vi.spyOn(client, "send").mockImplementation(() => Promise.resolve(responses.shift()));
+    await expect(
+      new ConcertStore("Concerts", client).readRunSheet(snapshot.concert.id, key),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
   it("issues a scoped read-only key and excludes preferences and metadata from the concert view", async () => {
     const snapshot = fixture();
     const entry = snapshot.entities.find((entity) => entity.kind === "entry")!;

@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { useLanguage } from "../lib/language";
 import { AppIcon } from "./app-icon";
 import { apps } from "../lib/apps";
-import { recentGroups, type RecentGroup } from "../lib/local";
+import { allRecentGroups } from "../lib/local";
 import { Button } from "./ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { GroupIcon } from "./group-icon";
@@ -15,7 +15,7 @@ const switcherLinkClass =
 export function AppSwitcher() {
   const { t, dynamic } = useLanguage();
   const [open, setOpen] = useState(false);
-  const [groups, setGroups] = useState<RecentGroup[]>([]);
+  const [groups, setGroups] = useState<ReturnType<typeof allRecentGroups>>([]);
   const [error, setError] = useState("");
   return (
     <Popover
@@ -24,7 +24,7 @@ export function AppSwitcher() {
         setOpen(next);
         if (next) {
           try {
-            setGroups(recentGroups().slice(0, 3));
+            setGroups(allRecentGroups().slice(0, 3));
             setError("");
           } catch (storageError) {
             setGroups([]);
@@ -63,6 +63,7 @@ export function AppSwitcher() {
             key={group.id}
             to="/g/$groupId"
             params={{ groupId: group.id }}
+            search={group.kind === "group-read-only" ? { view: "read" } : {}}
             hash={`key=${group.key}`}
             onClick={() => setOpen(false)}
             className={switcherLinkClass}

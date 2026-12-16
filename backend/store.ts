@@ -116,6 +116,63 @@ export class ConcertStore {
     return groupSchema.parse(result.Item);
   }
 
+  private async groupViewMetadata(id: string, token: string): Promise<Group> {
+    const result = await this.db.send(
+      new GetCommand({
+        TableName: this.table,
+        Key: { PK: `GROUP#${id}`, SK: "META" },
+        ConsistentRead: true,
+      }),
+    );
+    const hash = result.Item?.viewTokenHash;
+    if (typeof hash !== "string" || !validToken(token, hash))
+      throw new HttpError(404, "Group not found or the sharing key is invalid.");
+    return groupSchema.parse(result.Item);
+  }
+
+  async shareGroupView(id: string, token: string) {
+    await this.groupMetadata(id, token);
+    const key = createHmac("sha256", token).update(`group-view:${id}`).digest("base64url");
+    await this.db.send(
+      new UpdateCommand({
+        TableName: this.table,
+        Key: { PK: `GROUP#${id}`, SK: "META" },
+        UpdateExpression: "SET viewTokenHash = :hash",
+        ConditionExpression: "tokenHash = :editorHash",
+        ExpressionAttributeValues: { ":hash": tokenHash(key), ":editorHash": tokenHash(token) },
+      }),
+    );
+    return { key };
+  }
+
+  async readGroupView(id: string, token: string) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const group = await this.groupViewMetadata(id, token);
+      const concerts = await Promise.all(
+        group.concertIds.map(async (concertId) => {
+          const result = await this.db.send(
+            new GetCommand({
+              TableName: this.table,
+              Key: { PK: `CONCERT#${concertId}`, SK: "META" },
+              ConsistentRead: true,
+            }),
+          );
+          const concert = concertSchema.parse(result.Item);
+          if (concert.groupId !== id)
+            throw new HttpError(500, "Group concert data is inconsistent.");
+          return { id: concert.id, title: concert.title, date: concert.date };
+        }),
+      );
+      if ((await this.groupViewMetadata(id, token)).revision === group.revision) {
+        return {
+          group: { id: group.id, name: group.name, icon: group.icon, players: group.players },
+          concerts,
+        };
+      }
+    }
+    throw new HttpError(409, "The group is being edited. Please try again.");
+  }
+
   async readGroup(id: string, token: string) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const group = await this.groupMetadata(id, token);
@@ -360,9 +417,15 @@ export class ConcertStore {
         }),
       );
       const hash = result.Item?.runSheetTokenHash;
-      if (typeof hash !== "string" || !validToken(token, hash))
+      if (typeof hash === "string" && validToken(token, hash))
+        return concertSchema.parse(result.Item);
+      const parsed = concertSchema.safeParse(result.Item);
+      if (!parsed.success || !parsed.data.groupId)
         throw new HttpError(404, "Run sheet not found or the sharing key is invalid.");
-      return concertSchema.parse(result.Item);
+      const group = await this.groupViewMetadata(parsed.data.groupId, token);
+      if (!group.concertIds.includes(id))
+        throw new HttpError(404, "Run sheet not found or the sharing key is invalid.");
+      return parsed.data;
     };
     const sharedGroup = async (groupId: string) => {
       const result = await this.db.send(

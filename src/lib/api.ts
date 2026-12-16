@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   groupSnapshotSchema,
+  readOnlyGroupSchema,
   snapshotSchema,
   readOnlyConcertSchema,
   type Edit,
@@ -70,6 +71,14 @@ export async function createGroup(name: string, icon: GroupIcon) {
 }
 export async function getGroup(id: string, key: string) {
   return groupSnapshotSchema.parse(await groupRequest(`/${id}`, key));
+}
+export async function getGroupView(id: string, key: string) {
+  return readOnlyGroupSchema.parse(
+    await request(`/${id}`, key, "GET", undefined, "/api/group-views"),
+  );
+}
+export async function shareGroupView(id: string, key: string) {
+  return z.object({ key: z.string() }).parse(await groupRequest(`/${id}/view-share`, key, "POST"));
 }
 export async function editGroup(id: string, key: string, edit: GroupEdit) {
   return groupSnapshotSchema.parse(await groupRequest(`/${id}`, key, "PATCH", edit));

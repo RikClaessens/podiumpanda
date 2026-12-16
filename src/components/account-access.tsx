@@ -9,7 +9,7 @@ import {
 import { AccountDraftClient } from "../lib/account-drafts";
 import { importAccountData, localSettingsForImport } from "../lib/account-import";
 import { accountShortcutForConcert, accountShortcutForGroup } from "../lib/account-shortcuts";
-import { recentGroups, recents } from "../lib/local";
+import { allRecentGroups, recents } from "../lib/local";
 import {
   clearDeletionReceipt,
   loadDeletionReceipt,
@@ -174,7 +174,7 @@ export function AccountAccess({ open, onClose }: { open: boolean; onClose: () =>
         : undefined;
       const result = await importAccountData(account, {
         shortcuts: [
-          ...recentGroups().map(accountShortcutForGroup),
+          ...allRecentGroups().map(({ kind, ...group }) => accountShortcutForGroup(group, kind)),
           ...recents().map((recent) => accountShortcutForConcert(recent, "concert-edit")),
         ],
         settings: localSettingsForImport(window.localStorage),
