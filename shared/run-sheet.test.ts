@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { applyCommand, orderedRunSheetItems, runSheetItemSchema } from "./model";
+import { applyCommand, applyHelpSignup, orderedRunSheetItems, runSheetItemSchema } from "./model";
 import { fixture } from "./test-fixtures";
 
 describe("run sheets", () => {
@@ -87,6 +87,62 @@ describe("run sheets", () => {
         type: "replaceRunSheet",
         expectedRevision: 0,
         items: [{ ...replacement, id: snapshot.entities[0].id }],
+      }),
+    ).toThrow("unique");
+  });
+
+  it("updates one person's choices across roles without imposing the target", () => {
+    const first = randomUUID();
+    const second = randomUUID();
+    const snapshot = fixture();
+    const current = {
+      ...snapshot,
+      entities: [
+        ...snapshot.entities,
+        {
+          ...item(),
+          helpRoles: [
+            { id: first, name: "Driver", needed: 1, volunteers: ["Alex", "Sam"] },
+            { id: second, name: "Scanner", needed: 1, volunteers: ["Sam"] },
+          ],
+        },
+      ],
+    };
+    const next = applyHelpSignup(current, {
+      expectedRevision: 0,
+      name: "Alex",
+      roleIds: [second],
+    });
+    expect(orderedRunSheetItems(next)[0].helpRoles).toEqual([
+      { id: first, name: "Driver", needed: 1, volunteers: ["Sam"] },
+      { id: second, name: "Scanner", needed: 1, volunteers: ["Sam", "Alex"] },
+    ]);
+    expect(() => applyHelpSignup(next, { expectedRevision: 0, name: "Alex", roleIds: [] })).toThrow(
+      "changed",
+    );
+    expect(() =>
+      applyHelpSignup(current, { expectedRevision: 0, name: "Alex", roleIds: [randomUUID()] }),
+    ).toThrow("no longer exists");
+  });
+
+  it("rejects roles on sections and duplicate role identifiers", () => {
+    const snapshot = fixture();
+    const role = { id: randomUUID(), name: "Helper", needed: 2, volunteers: [] };
+    expect(() =>
+      applyCommand(snapshot, {
+        type: "put",
+        expectedRevision: 0,
+        entity: { ...item(), section: true, helpRoles: [role] },
+      }),
+    ).toThrow("only be added");
+    expect(() =>
+      applyCommand(snapshot, {
+        type: "replaceRunSheet",
+        expectedRevision: 0,
+        items: [
+          { ...item(), helpRoles: [role] },
+          { ...item(), helpRoles: [role] },
+        ],
       }),
     ).toThrow("unique");
   });

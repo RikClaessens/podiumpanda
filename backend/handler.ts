@@ -5,6 +5,7 @@ import {
   createConcertSchema,
   createGroupSchema,
   groupEditSchema,
+  helpSignupSchema,
   DomainError,
 } from "../shared/model.ts";
 import { feedbackSchema } from "../shared/feedback.ts";
@@ -45,6 +46,9 @@ type Store = Pick<
   | "createGroupConcert"
   | "shareRunSheet"
   | "readRunSheet"
+  | "shareHelp"
+  | "readHelp"
+  | "signUpHelp"
 >;
 const json = (statusCode: number, body: unknown): APIGatewayProxyStructuredResultV2 => ({
   statusCode,
@@ -505,19 +509,32 @@ export function createHandler(
       }
       const groupMatch = /^\/api\/groups\/([^/]+)(?:\/(concerts|view-share))?$/.exec(event.rawPath);
       const groupViewMatch = /^\/api\/group-views\/([^/]+)$/.exec(event.rawPath);
-      const match = /^\/api\/concerts\/([^/]+)(?:\/(history|undo|run-sheet-share))?$/.exec(
-        event.rawPath,
-      );
+      const match =
+        /^\/api\/concerts\/([^/]+)(?:\/(history|undo|run-sheet-share|help-share))?$/.exec(
+          event.rawPath,
+        );
       const runSheetMatch = /^\/api\/run-sheets\/([^/]+)$/.exec(event.rawPath);
-      if (!match && !groupMatch && !groupViewMatch && !runSheetMatch)
+      const helpMatch = /^\/api\/help\/([^/]+)$/.exec(event.rawPath);
+      if (!match && !groupMatch && !groupViewMatch && !runSheetMatch && !helpMatch)
         return json(404, { error: "Route not found." });
-      const id = z.uuid().parse((groupMatch ?? groupViewMatch ?? match ?? runSheetMatch)![1]);
+      const id = z
+        .uuid()
+        .parse((groupMatch ?? groupViewMatch ?? match ?? runSheetMatch ?? helpMatch)![1]);
       const authorization = event.headers.authorization;
       if (!authorization?.startsWith("Bearer "))
         throw new HttpError(401, "A sharing key is required.");
       const token = authorization.slice(7);
       if (!/^[A-Za-z0-9_-]{43}$/.test(token))
         throw new HttpError(401, "The sharing key is malformed.");
+      if (helpMatch) {
+        if (method === "GET") return json(200, await store.readHelp(id, token));
+        if (method === "PATCH")
+          return json(
+            200,
+            await store.signUpHelp(id, token, helpSignupSchema.parse(bodyOf(event))),
+          );
+        return json(405, { error: "Method not allowed." });
+      }
       if (groupViewMatch) {
         if (method === "GET") return json(200, await store.readGroupView(id, token));
         return json(405, { error: "Method not allowed." });
@@ -540,6 +557,8 @@ export function createHandler(
         return json(405, { error: "Method not allowed." });
       }
       if (!match) return json(404, { error: "Route not found." });
+      if (method === "POST" && match[2] === "help-share")
+        return json(200, await store.shareHelp(id, token));
       if (method === "POST" && match[2] === "run-sheet-share")
         return json(200, await store.shareRunSheet(id, token));
       if (method === "GET" && match[2] === "history")

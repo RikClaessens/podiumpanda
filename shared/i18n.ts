@@ -13,6 +13,47 @@ export function resolveLanguage(saved: string | null, languages: readonly string
 }
 
 export const dutch = {
+  "Helping hands": "Handjes",
+  "Copy helping hands link": "Kopieer handjeslink",
+  "Anyone with this link can see and change volunteer sign-ups.":
+    "Iedereen met deze link kan aanmeldingen bekijken en aanpassen.",
+  "A volunteer can only sign up once for each role.":
+    "Een vrijwilliger kan zich maar één keer per rol aanmelden.",
+  "Helping hands can only be added to run sheet items.":
+    "Handjes kunnen alleen aan draaiboekonderdelen worden toegevoegd.",
+  "Helping hands roles must have unique identifiers.":
+    "Handjesrollen moeten unieke identificaties hebben.",
+  "A helping hands role no longer exists. Refresh and try again.":
+    "Een handjesrol bestaat niet meer. Vernieuw de pagina en probeer het opnieuw.",
+  "Helping hands page not found or the sharing key is invalid.":
+    "De handjespagina is niet gevonden of de deelsleutel is ongeldig.",
+  "{signed} of {needed}": "{signed} van {needed}",
+  Role: "Rol",
+  "People needed": "Aantal nodig",
+  "Volunteers (one name per line)": "Vrijwilligers (één naam per regel)",
+  "Remove role": "Rol verwijderen",
+  "Add role": "Rol toevoegen",
+  "Your name": "Je naam",
+  "Enter your name or choose an existing name to change its sign-ups.":
+    "Vul je naam in of kies een bestaande naam om aanmeldingen te wijzigen.",
+  "Choose roles": "Kies rollen",
+  "Signing up as {name}": "Aanmelden als {name}",
+  "Save choices": "Keuzes opslaan",
+  "Change name": "Naam wijzigen",
+  "Your choices have been saved.": "Je keuzes zijn opgeslagen.",
+  "Your change could not be confirmed. Choices have been reloaded; please check them.":
+    "Je wijziging kon niet worden bevestigd. Je keuzes zijn opnieuw geladen; controleer ze.",
+  "Could not refresh choices. Try again before making changes.":
+    "Je keuzes konden niet worden vernieuwd. Probeer het opnieuw voordat je wijzigingen maakt.",
+  "Choices have been reloaded. Please check them.":
+    "Je keuzes zijn opnieuw geladen. Controleer ze.",
+  "The run sheet changed. Choose your name again to reload your choices.":
+    "Het draaiboek is gewijzigd. Kies je naam opnieuw om je keuzes opnieuw te laden.",
+  "This helping hands link is incomplete or invalid.":
+    "Deze handjeslink is onvolledig of ongeldig.",
+  "Loading helping hands…": "Handjes laden…",
+  "No helping hands roles yet.": "Er zijn nog geen handjesrollen.",
+  "Updated helping hands sign-ups": "Handjesaanmeldingen bijgewerkt",
   "Run sheet": "Draaiboek",
   Now: "Nu",
   "Current time: {time}": "Huidige tijd: {time}",

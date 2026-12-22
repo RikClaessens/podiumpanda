@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { Check, Eye, Share2, Users } from "lucide-react";
-import { shareGroupView, shareRunSheet } from "../lib/api";
+import { shareGroupView, shareHelp, shareRunSheet } from "../lib/api";
 import { groupSharingLink, groupViewSharingLink, sharingLink } from "../lib/local";
 import { useLanguage } from "../lib/language";
 import { Button } from "./ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
-type LinkKind = "edit" | "view";
+type LinkKind = "edit" | "view" | "help";
 
 export function ShareMenu({
   concertId,
@@ -29,6 +29,8 @@ export function ShareMenu({
         if (groupId) link = groupSharingLink(groupId, editorKey);
         else if (concertId) link = sharingLink(concertId, editorKey);
         else throw new Error("A group or concert is required for sharing.");
+      } else if (kind === "help" && concertId) {
+        link = `${window.location.origin}/help/${concertId}#key=${(await shareHelp(concertId, editorKey)).key}`;
       } else if (concertId) {
         link = `${window.location.origin}/run-sheet/${concertId}#key=${(await shareRunSheet(concertId, editorKey)).key}`;
       } else if (groupId) {
@@ -92,6 +94,13 @@ export function ShareMenu({
             ? t("Full access: anyone with this link can view and edit everything in this group.")
             : t("Full access: anyone with this link can view and edit this concert."),
         )}
+        {concertId &&
+          option(
+            "help",
+            <Users size={16} />,
+            t("Copy helping hands link"),
+            t("Anyone with this link can see and change volunteer sign-ups."),
+          )}
         {option(
           "view",
           <Eye size={16} />,

@@ -12,6 +12,7 @@ Create a group, add your players and organize multiple concerts in one place. Sh
 - **Preferences and assignments:** collect players' preferences and decide who plays each part.
 - **Stage plans:** arrange chairs, stands and instruments on editable floorplans, and export them as images.
 - **Run sheets:** plan a concert with dated, movable sections, automatically time-ordered items and practical details; share a separate read-only, mobile-friendly and printable view. Older sections without a date remain available to edit.
+- **Helping hands:** add volunteer roles and target numbers to run sheet items. Share a separate sign-up link so people can enter their name and choose roles; targets do not close sign-ups. Organizers can edit roles and names in the run sheet.
 - **Live time marker:** on each section's date, a marker appears after its latest started item, including in overlapping sections; undated sections have no marker.
 - **Stage planner:** design and save an online draft, then copy it into a concert in a locally opened group.
 - **Run sheet app:** edit an online draft, load a concert run sheet, or replace a concert run sheet with the saved draft.
@@ -21,6 +22,8 @@ Create a group, add your players and organize multiple concerts in one place. Sh
 Changes are shared with the group, and the latest shared edit can be undone. A group edit link grants access to view and edit its contents, so share it carefully. A separate group view-only link gives access to the group overview and all current and future concerts without editing access. Group links cannot currently be revoked or rotated.
 
 Read-only concert links, including existing run sheet links, provide access to the run sheet, setlist details and music links, floorplans, players and assignments. Preferences are not included. Anyone with the link can share it further; read-only links cannot currently be revoked or rotated.
+
+Helping hands names are visible to anyone with a read-only concert link or the helping hands link. Anyone with the helping hands link can change any person's sign-ups, but cannot edit the concert. Volunteers do not need an account or a saved browser identity. Share links carefully: they cannot currently be revoked or rotated.
 
 ## Accounts and drafts
 

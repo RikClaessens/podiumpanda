@@ -4,9 +4,11 @@ import {
   readOnlyGroupSchema,
   snapshotSchema,
   readOnlyConcertSchema,
+  helpViewSchema,
   type Edit,
   type GroupEdit,
   type GroupIcon,
+  type HelpSignup,
   type Snapshot,
 } from "../../shared/model";
 import type { Feedback } from "../../shared/feedback";
@@ -104,6 +106,15 @@ export async function getConcert(id: string, key: string) {
 }
 export async function shareRunSheet(id: string, key: string) {
   return z.object({ key: z.string() }).parse(await request(`/${id}/run-sheet-share`, key, "POST"));
+}
+export async function shareHelp(id: string, key: string) {
+  return z.object({ key: z.string() }).parse(await request(`/${id}/help-share`, key, "POST"));
+}
+export async function getHelp(id: string, key: string) {
+  return helpViewSchema.parse(await request(`/${id}`, key, "GET", undefined, "/api/help"));
+}
+export async function signUpHelp(id: string, key: string, signup: HelpSignup) {
+  return helpViewSchema.parse(await request(`/${id}`, key, "PATCH", signup, "/api/help"));
 }
 export async function getRunSheet(id: string, key: string) {
   return readOnlyConcertSchema.parse(

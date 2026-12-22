@@ -1,5 +1,5 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConcertStore, changesBetween, tokenHash, validToken } from "./store";
@@ -9,6 +9,68 @@ import { applyCommand, groupEditSchema } from "../shared/model";
 afterEach(() => vi.restoreAllMocks());
 
 describe("DynamoDB concert storage", () => {
+  it("scopes helping hands access and persists only sign-up changes", async () => {
+    const snapshot = fixture();
+    const roleId = randomUUID();
+    const item = {
+      kind: "runSheetItem" as const,
+      id: randomUUID(),
+      title: "Doors",
+      section: false,
+      order: 0,
+      time: "19:00",
+      durationMinutes: 30,
+      notes: "Private details",
+      location: "Entrance",
+      responsible: "",
+      url: "",
+      entryId: null,
+      helpRoles: [{ id: roleId, name: "Scanner", needed: 1, volunteers: ["Sam"] }],
+    };
+    const editorKey = "a".repeat(43);
+    const metadata = { ...snapshot.concert, tokenHash: tokenHash(editorKey) };
+    const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: "eu-west-1" }));
+    const responses: unknown[] = [{ Item: metadata }, {}];
+    const send = vi
+      .spyOn(client, "send")
+      .mockImplementation(() => Promise.resolve(responses.shift()));
+    const store = new ConcertStore("Concerts", client);
+    const { key } = await store.shareHelp(snapshot.concert.id, editorKey);
+    expect(key).not.toBe(editorKey);
+    const shared = { ...metadata, helpTokenHash: tokenHash(key) };
+    responses.push({ Item: shared }, { Items: [...snapshot.entities, item] }, { Item: shared });
+    const view = await store.readHelp(snapshot.concert.id, key);
+    expect(view.items[0].helpRoles[0].volunteers).toEqual(["Sam"]);
+    expect(JSON.stringify(view)).not.toContain("Private details");
+    responses.push({ Item: shared }, { Items: [...snapshot.entities, item] }, { Item: shared }, {});
+    const updated = await store.signUpHelp(snapshot.concert.id, key, {
+      expectedRevision: 0,
+      name: "Alex",
+      roleIds: [roleId],
+    });
+    expect(updated.items[0].helpRoles[0].volunteers).toEqual(["Sam", "Alex"]);
+    const transaction = send.mock.calls.at(-1)?.[0];
+    expect(transaction).toBeInstanceOf(TransactWriteCommand);
+    if (!(transaction instanceof TransactWriteCommand)) throw new Error("Missing transaction.");
+    expect(transaction.input.TransactItems).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          Put: expect.objectContaining({ Item: expect.objectContaining({ id: item.id }) }),
+        }),
+      ]),
+    );
+    responses.push({ Item: shared });
+    await expect(store.read(snapshot.concert.id, key)).rejects.toMatchObject({ status: 404 });
+    responses.push({ Item: shared });
+    await expect(store.readRunSheet(snapshot.concert.id, key)).rejects.toMatchObject({
+      status: 404,
+    });
+    responses.push({ Item: shared });
+    await expect(store.readHelp(snapshot.concert.id, editorKey)).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
   it("shares a group and its concerts without granting edit access or exposing private data", async () => {
     const snapshot = fixture();
     const groupId = randomUUID();

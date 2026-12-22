@@ -6,6 +6,13 @@ const name = z.string().trim().min(1).max(160);
 const notes = z.string().max(2000);
 const reference = id.nullable();
 
+export const helpRoleSchema = z.object({
+  id,
+  name,
+  needed: z.number().int().min(1).max(1000),
+  volunteers: z.array(name),
+});
+
 export const runSheetItemSchema = z.object({
   kind: z.literal("runSheetItem"),
   id,
@@ -20,7 +27,32 @@ export const runSheetItemSchema = z.object({
   responsible: z.string().max(160),
   url: z.union([z.literal(""), z.url({ protocol: /^https?$/ }).max(2048)]),
   entryId: reference,
+  helpRoles: z.array(helpRoleSchema).max(50).optional(),
 });
+
+export const helpSignupSchema = z.object({
+  expectedRevision: z.number().int().nonnegative(),
+  name,
+  roleIds: z.array(id),
+});
+export type HelpSignup = z.infer<typeof helpSignupSchema>;
+export const helpViewSchema = z.object({
+  title: name,
+  date: z.union([z.literal(""), z.iso.date()]),
+  revision: z.number().int().nonnegative(),
+  items: z.array(
+    z.object({
+      id,
+      title: name,
+      section: z.boolean(),
+      date: z.union([z.literal(""), z.iso.date()]).optional(),
+      time: z.string(),
+      location: z.string(),
+      helpRoles: z.array(helpRoleSchema),
+    }),
+  ),
+});
+export type HelpView = z.infer<typeof helpViewSchema>;
 
 export const entitySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("player"), id, name, instrument: z.string().max(160).optional() }),
@@ -236,6 +268,36 @@ export function orderedRunSheetItems(snapshot: Snapshot) {
   );
 }
 
+export function applyHelpSignup(snapshot: Snapshot, signup: HelpSignup): Snapshot {
+  const items = orderedRunSheetItems(snapshot);
+  const roles = items.flatMap((item) => item.helpRoles ?? []);
+  const selected = new Set(signup.roleIds);
+  if (
+    selected.size !== signup.roleIds.length ||
+    signup.roleIds.some((id) => !roles.some((role) => role.id === id))
+  )
+    throw new DomainError("A helping hands role no longer exists. Refresh and try again.");
+  const updated = items.map((item) =>
+    runSheetItemSchema.parse({
+      ...item,
+      ...(item.helpRoles && {
+        helpRoles: item.helpRoles.map((role) => ({
+          ...role,
+          volunteers: [
+            ...role.volunteers.filter((volunteer) => volunteer !== signup.name),
+            ...(selected.has(role.id) ? [signup.name] : []),
+          ],
+        })),
+      }),
+    }),
+  );
+  return applyCommand(snapshot, {
+    type: "replaceRunSheet",
+    expectedRevision: signup.expectedRevision,
+    items: updated,
+  });
+}
+
 export function applyCommand(snapshot: Snapshot, command: Command): Snapshot {
   if (snapshot.concert.revision !== command.expectedRevision) {
     throw new DomainError("This concert changed. Refresh and try your edit again.");
@@ -355,6 +417,7 @@ export function applyCommand(snapshot: Snapshot, command: Command): Snapshot {
 
 function validateRelationships(snapshot: Snapshot) {
   const byId = new Map(snapshot.entities.map((entity) => [entity.id, entity]));
+  const helpRoleIds = new Set<string>();
   const requireKind = (value: string | null, kind: Entity["kind"]) => {
     if (value !== null && byId.get(value)?.kind !== kind) {
       throw new DomainError(`The referenced ${kind} does not exist.`);
@@ -363,6 +426,17 @@ function validateRelationships(snapshot: Snapshot) {
   requireKind(snapshot.concert.defaultFloorplanId, "floorplan");
   const pairs = new Set<string>();
   for (const entity of snapshot.entities) {
+    if (entity.kind === "runSheetItem") {
+      if (entity.section && entity.helpRoles?.length)
+        throw new DomainError("Helping hands can only be added to run sheet items.");
+      for (const role of entity.helpRoles ?? []) {
+        if (helpRoleIds.has(role.id))
+          throw new DomainError("Helping hands roles must have unique identifiers.");
+        helpRoleIds.add(role.id);
+        if (new Set(role.volunteers).size !== role.volunteers.length)
+          throw new DomainError("A volunteer can only sign up once for each role.");
+      }
+    }
     if (entity.kind === "part") requireKind(entity.entryId, "entry");
     if (entity.kind === "entry") requireKind(entity.floorplanId, "floorplan");
     if (entity.kind === "runSheetItem") requireKind(entity.entryId, "entry");

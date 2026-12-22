@@ -158,6 +158,18 @@ function ItemDetails({ item }: { item: RunSheetView["items"][number] }) {
         </div>
       )}
       {item.notes && <p className="whitespace-pre-wrap">{item.notes}</p>}
+      {!!item.helpRoles?.length && (
+        <div className="mt-2 space-y-1">
+          <p className="font-semibold">{t("Helping hands")}</p>
+          {item.helpRoles.map((role) => (
+            <p key={role.id}>
+              {role.name} ·{" "}
+              {t("{signed} of {needed}", { signed: role.volunteers.length, needed: role.needed })}
+              {role.volunteers.length > 0 && `: ${role.volunteers.join(", ")}`}
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -513,6 +525,10 @@ function ItemForm({
 }) {
   const { t } = useLanguage();
   const [value, setValue] = useState(item);
+  const [roles, setRoles] = useState(() =>
+    (item.helpRoles ?? []).map((role) => ({ ...role, names: role.volunteers.join("\n") })),
+  );
+  const [rolesError, setRolesError] = useState("");
   const [selectedSection, setSelectedSection] = useState(sectionId);
   const [dateError, setDateError] = useState(false);
   const field = (changes: Partial<Item>) => setValue((previous) => ({ ...previous, ...changes }));
@@ -525,7 +541,18 @@ function ItemForm({
           setDateError(true);
           return;
         }
-        void onSave(value, selectedSection);
+        const helpRoles = roles.map(({ names, ...role }) => ({
+          ...role,
+          volunteers: names
+            .split("\n")
+            .map((name) => name.trim())
+            .filter(Boolean),
+        }));
+        if (helpRoles.some((role) => new Set(role.volunteers).size !== role.volunteers.length)) {
+          setRolesError(t("A volunteer can only sign up once for each role."));
+          return;
+        }
+        void onSave({ ...value, ...(item.section ? {} : { helpRoles }) }, selectedSection);
       }}
     >
       <h3 className="font-semibold">{item.section ? t("Section details") : t("Item details")}</h3>
@@ -641,6 +668,87 @@ function ItemForm({
           />
         </label>
       </div>
+      {!item.section && (
+        <div className="space-y-3">
+          <h4 className="font-semibold">{t("Helping hands")}</h4>
+          {roles.map((role, index) => (
+            <div key={role.id} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
+              <label className="field">
+                {t("Role")}
+                <Input
+                  required
+                  maxLength={160}
+                  value={role.name}
+                  onChange={(event) =>
+                    setRoles((current) =>
+                      current.map((entry, i) =>
+                        i === index ? { ...entry, name: event.target.value } : entry,
+                      ),
+                    )
+                  }
+                />
+              </label>
+              <label className="field">
+                {t("People needed")}
+                <Input
+                  type="number"
+                  required
+                  min={1}
+                  max={1000}
+                  value={role.needed}
+                  onChange={(event) =>
+                    setRoles((current) =>
+                      current.map((entry, i) =>
+                        i === index ? { ...entry, needed: Number(event.target.value) } : entry,
+                      ),
+                    )
+                  }
+                />
+              </label>
+              <label className="field sm:col-span-2">
+                {t("Volunteers (one name per line)")}
+                <Textarea
+                  value={role.names}
+                  onChange={(event) =>
+                    setRoles((current) =>
+                      current.map((entry, i) =>
+                        i === index ? { ...entry, names: event.target.value } : entry,
+                      ),
+                    )
+                  }
+                />
+              </label>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  setRoles((current) => current.filter((entry) => entry.id !== role.id))
+                }
+              >
+                {t("Remove role")}
+              </Button>
+            </div>
+          ))}
+          {rolesError && (
+            <p role="alert" className="text-sm text-destructive">
+              {rolesError}
+            </p>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={roles.length >= 50}
+            onClick={() =>
+              setRoles((current) => [
+                ...current,
+                { id: crypto.randomUUID(), name: "", needed: 1, volunteers: [], names: "" },
+              ])
+            }
+          >
+            <Plus size={16} /> {t("Add role")}
+          </Button>
+        </div>
+      )}
       <div className="flex gap-2">
         <Button disabled={busy}>{t("Save")}</Button>
         <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>

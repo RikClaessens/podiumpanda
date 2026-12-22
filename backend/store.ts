@@ -10,6 +10,7 @@ import {
 import { z } from "zod";
 import {
   applyCommand,
+  applyHelpSignup,
   concertSchema,
   entitySchema,
   groupSchema,
@@ -19,6 +20,7 @@ import {
   type Command,
   type Group,
   type GroupEdit,
+  type HelpSignup,
   type Snapshot,
 } from "../shared/model.ts";
 
@@ -356,9 +358,33 @@ export class ConcertStore {
   }
 
   async read(id: string, token: string): Promise<Snapshot> {
+    return this.readSnapshot(
+      id,
+      () => this.metadata(id, token),
+      (groupId) => this.groupMetadata(groupId, token),
+    );
+  }
+
+  private async sharedGroup(groupId: string): Promise<Group> {
+    const result = await this.db.send(
+      new GetCommand({
+        TableName: this.table,
+        Key: { PK: `GROUP#${groupId}`, SK: "META" },
+        ConsistentRead: true,
+      }),
+    );
+    if (!result.Item) throw new HttpError(500, "Group data is missing.");
+    return groupSchema.parse(result.Item);
+  }
+
+  private async readSnapshot(
+    id: string,
+    metadata: () => Promise<Snapshot["concert"]>,
+    readGroup: (groupId: string) => Promise<Group>,
+  ): Promise<Snapshot> {
     for (let attempt = 0; attempt < 3; attempt++) {
-      const concert = await this.metadata(id, token);
-      const group = concert.groupId ? await this.groupMetadata(concert.groupId, token) : undefined;
+      const concert = await metadata();
+      const group = concert.groupId ? await readGroup(concert.groupId) : undefined;
       const entities: Snapshot["entities"] = [];
       let cursor: Record<string, unknown> | undefined;
       do {
@@ -374,8 +400,8 @@ export class ConcertStore {
         entities.push(...(result.Items ?? []).map((item) => entitySchema.parse(item)));
         cursor = result.LastEvaluatedKey;
       } while (cursor);
-      const latest = await this.metadata(id, token);
-      const latestGroup = group ? await this.groupMetadata(group.id, token) : undefined;
+      const latest = await metadata();
+      const latestGroup = group ? await readGroup(group.id) : undefined;
       if (latest.revision === concert.revision && latestGroup?.revision === group?.revision) {
         if (!group) return { concert, entities };
         const ids = new Set(entities.map((entity) => entity.id));
@@ -390,6 +416,71 @@ export class ConcertStore {
       }
     }
     throw new HttpError(409, "The concert is being edited. Please try again.");
+  }
+
+  private async helpMetadata(id: string, token: string) {
+    const result = await this.db.send(
+      new GetCommand({
+        TableName: this.table,
+        Key: { PK: `CONCERT#${id}`, SK: "META" },
+        ConsistentRead: true,
+      }),
+    );
+    const hash = result.Item?.helpTokenHash;
+    if (typeof hash !== "string" || !validToken(token, hash))
+      throw new HttpError(404, "Helping hands page not found or the sharing key is invalid.");
+    return concertSchema.parse(result.Item);
+  }
+
+  async shareHelp(id: string, token: string) {
+    await this.metadata(id, token);
+    const key = createHmac("sha256", token).update(`help:${id}`).digest("base64url");
+    await this.db.send(
+      new UpdateCommand({
+        TableName: this.table,
+        Key: { PK: `CONCERT#${id}`, SK: "META" },
+        UpdateExpression: "SET helpTokenHash = :hash",
+        ConditionExpression: "tokenHash = :editorHash",
+        ExpressionAttributeValues: { ":hash": tokenHash(key), ":editorHash": tokenHash(token) },
+      }),
+    );
+    return { key };
+  }
+
+  private async helpSnapshot(id: string, token: string) {
+    return this.readSnapshot(
+      id,
+      () => this.helpMetadata(id, token),
+      (groupId) => this.sharedGroup(groupId),
+    );
+  }
+
+  private helpView(snapshot: Snapshot) {
+    return {
+      title: snapshot.concert.title,
+      date: snapshot.concert.date,
+      revision: snapshot.concert.revision,
+      items: orderedRunSheetItems(snapshot).map((item) => ({
+        id: item.id,
+        title: item.title,
+        section: item.section,
+        date: item.date,
+        time: item.time,
+        location: item.location,
+        helpRoles: item.helpRoles ?? [],
+      })),
+    };
+  }
+
+  async readHelp(id: string, token: string) {
+    return this.helpView(await this.helpSnapshot(id, token));
+  }
+
+  async signUpHelp(id: string, token: string, signup: HelpSignup) {
+    const before = await this.helpSnapshot(id, token);
+    const after = applyHelpSignup(before, signup);
+    await this.persist(before, after, "Updated helping hands sign-ups");
+    return this.helpView(after);
   }
 
   async shareRunSheet(id: string, token: string) {
@@ -427,20 +518,9 @@ export class ConcertStore {
         throw new HttpError(404, "Run sheet not found or the sharing key is invalid.");
       return parsed.data;
     };
-    const sharedGroup = async (groupId: string) => {
-      const result = await this.db.send(
-        new GetCommand({
-          TableName: this.table,
-          Key: { PK: `GROUP#${groupId}`, SK: "META" },
-          ConsistentRead: true,
-        }),
-      );
-      if (!result.Item) throw new HttpError(500, "Group data is missing.");
-      return groupSchema.parse(result.Item);
-    };
     for (let attempt = 0; attempt < 3; attempt++) {
       const concert = await metadata();
-      const group = concert.groupId ? await sharedGroup(concert.groupId) : undefined;
+      const group = concert.groupId ? await this.sharedGroup(concert.groupId) : undefined;
       const entities: Snapshot["entities"] = [];
       let cursor: Record<string, unknown> | undefined;
       do {
@@ -457,7 +537,7 @@ export class ConcertStore {
         cursor = result.LastEvaluatedKey;
       } while (cursor);
       const latest = await metadata();
-      const latestGroup = group ? await sharedGroup(group.id) : undefined;
+      const latestGroup = group ? await this.sharedGroup(group.id) : undefined;
       if (latest.revision === concert.revision && latestGroup?.revision === group?.revision) {
         const snapshot = { concert, entities };
         const pieces = new Map(ofKind(snapshot, "entry").map((entry) => [entry.id, entry.title]));

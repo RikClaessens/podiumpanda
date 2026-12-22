@@ -50,10 +50,42 @@ function store() {
     createGroupConcert: vi.fn(),
     shareRunSheet: vi.fn(),
     readRunSheet: vi.fn(),
+    shareHelp: vi.fn(),
+    readHelp: vi.fn(),
+    signUpHelp: vi.fn(),
   };
 }
 
 describe("HTTP concert interface", () => {
+  it("routes the scoped helping hands link and validates sign-up requests", async () => {
+    const db = store();
+    const id = randomUUID();
+    const key = "a".repeat(43);
+    const roleId = randomUUID();
+    const signup = { expectedRevision: 1, name: "Alex", roleIds: [roleId] };
+    db.shareHelp.mockResolvedValue({ key });
+    db.readHelp.mockResolvedValue({ title: "Concert" });
+    db.signUpHelp.mockResolvedValue({ title: "Concert" });
+    const handler = createHandler(db);
+    expect(
+      (await handler(event("POST", `/api/concerts/${id}/help-share`, undefined, key))).statusCode,
+    ).toBe(200);
+    expect((await handler(event("GET", `/api/help/${id}`, undefined, key))).statusCode).toBe(200);
+    expect(
+      (await handler(event("PATCH", `/api/help/${id}`, JSON.stringify(signup), key))).statusCode,
+    ).toBe(200);
+    expect(db.signUpHelp).toHaveBeenCalledWith(id, key, signup);
+    expect(
+      (
+        await handler(
+          event("PATCH", `/api/help/${id}`, JSON.stringify({ ...signup, roleIds: ["bad"] }), key),
+        )
+      ).statusCode,
+    ).toBe(400);
+    expect((await handler(event("POST", `/api/help/${id}`, undefined, key))).statusCode).toBe(405);
+    expect((await handler(event("GET", `/api/help/${id}`))).statusCode).toBe(401);
+  });
+
   it("only creates group view links via the editor route and only reads the view route", async () => {
     const db = store();
     const id = randomUUID();

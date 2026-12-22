@@ -94,6 +94,25 @@ describe("run sheet section cards", () => {
     );
   });
 
+  it("shows helping hands targets and names on the read-only run sheet", () => {
+    const markup = renderToStaticMarkup(
+      createElement(RunSheetPageContent, {
+        view: {
+          ...view,
+          items: [
+            {
+              ...view.items[1],
+              helpRoles: [{ id: "role", name: "Scanner", needed: 1, volunteers: ["Sam", "Alex"] }],
+            },
+          ],
+        },
+      }),
+    );
+    expect(markup).toContain("Scanner");
+    expect(markup).toContain("2 van 1");
+    expect(markup).toContain("Sam, Alex");
+  });
+
   it("keeps items before the first section together in their own card", () => {
     const markup = renderToStaticMarkup(
       createElement(RunSheetTimeline, {
