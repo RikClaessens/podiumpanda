@@ -1,7 +1,14 @@
 import { useLanguage } from "../lib/language";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Star, Trash2, X } from "lucide-react";
-import { ofKind, orderedEntries, type Edit, type OfKind, type Snapshot } from "../../shared/model";
+import {
+  ofKind,
+  orderedEntries,
+  orderedParts,
+  type Edit,
+  type OfKind,
+  type Snapshot,
+} from "../../shared/model";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
@@ -332,11 +339,16 @@ function EntryCard({
   } | null>(null);
   const [partName, setPartName] = useState("");
   const entries = orderedEntries(snapshot);
-  const parts = ofKind(snapshot, "part").filter((part) => part.entryId === entry.id);
+  const parts = orderedParts(snapshot, entry.id);
   async function move(offset: number) {
     const ids = entries.map((item) => item.id);
     [ids[index], ids[index + offset]] = [ids[index + offset], ids[index]];
     await onEdit({ type: "reorder", entryIds: ids });
+  }
+  async function movePart(index: number, offset: number) {
+    const partIds = parts.map((part) => part.id);
+    [partIds[index], partIds[index + offset]] = [partIds[index + offset], partIds[index]];
+    await onEdit({ type: "reorderParts", entryId: entry.id, partIds });
   }
   return (
     <article className="piece-enter piece-card panel space-y-4">
@@ -550,8 +562,14 @@ function EntryCard({
       )}
       <PieceMedia id={entry.id} mediaUrl={entry.mediaUrl} mediaUrls={entry.mediaUrls} />
       <div className="flex flex-wrap gap-2">
-        {parts.map((part) => (
-          <PartPill key={part.id} {...{ part, snapshot, busy, onEdit, editing, selectedPlayer }} />
+        {parts.map((part, partIndex) => (
+          <PartPill
+            key={part.id}
+            {...{ part, snapshot, busy, onEdit, editing, selectedPlayer }}
+            canMoveUp={partIndex > 0}
+            canMoveDown={partIndex < parts.length - 1}
+            onMove={(offset) => movePart(partIndex, offset)}
+          />
         ))}
       </div>
       {editing && (
@@ -599,10 +617,16 @@ function PartPill({
   onEdit,
   editing,
   selectedPlayer,
+  canMoveUp,
+  canMoveDown,
+  onMove,
 }: EditorProps & {
   part: OfKind<"part">;
   editing: boolean;
   selectedPlayer: string;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onMove: (offset: number) => Promise<void>;
 }) {
   const { t } = useLanguage();
   const [draft, setDraft] = useState<{
@@ -678,6 +702,26 @@ function PartPill({
           )}
           {editing && (
             <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={busy || !canMoveUp}
+                aria-label={t("Move part {name} up", { name: part.name })}
+                onClick={() => void onMove(-1)}
+              >
+                <ArrowUp size={12} />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={busy || !canMoveDown}
+                aria-label={t("Move part {name} down", { name: part.name })}
+                onClick={() => void onMove(1)}
+              >
+                <ArrowDown size={12} />
+              </Button>
               <Button
                 variant="ghost"
                 size="icon"
@@ -802,7 +846,7 @@ export function Preferences({
               </TableRow>
             </TableHeader>
             {entries.map((entry) => {
-              const entryParts = parts.filter((part) => part.entryId === entry.id);
+              const entryParts = orderedParts(snapshot, entry.id);
               if (!entryParts.length) return null;
               return (
                 <TableBody key={entry.id}>
@@ -904,9 +948,7 @@ export function Allocation({
   const entriesWithParts = entries
     .map((entry) => ({
       entry,
-      parts: parts.filter(
-        (part) => part.entryId === entry.id && (!showMine || myPartIds.has(part.id)),
-      ),
+      parts: orderedParts(snapshot, entry.id).filter((part) => !showMine || myPartIds.has(part.id)),
     }))
     .filter((item) => item.parts.length > 0);
   return (

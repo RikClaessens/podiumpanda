@@ -581,11 +581,13 @@ export class ConcertStore {
           ? "Deleted item and dependent references"
           : command.type === "reorder"
             ? "Reordered setlist"
-            : command.type === "reorderRunSheet"
-              ? "Reordered run sheet"
-              : command.type === "replaceRunSheet"
-                ? "Replaced run sheet"
-                : "Updated concert details";
+            : command.type === "reorderParts"
+              ? "Reordered parts"
+              : command.type === "reorderRunSheet"
+                ? "Reordered run sheet"
+                : command.type === "replaceRunSheet"
+                  ? "Replaced run sheet"
+                  : "Updated concert details";
     await this.persist(before, after, description);
     return after;
   }

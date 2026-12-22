@@ -66,6 +66,7 @@ export const entitySchema = z.discriminatedUnion("kind", [
     mediaUrls: z.array(pieceLinkSchema.refine((value) => value !== "")).optional(),
     order: z.number().int().min(0),
     floorplanId: reference,
+    partOrder: z.array(id).optional(),
   }),
   z.object({ kind: z.literal("part"), id, entryId: id, name, notes }),
   z.object({
@@ -232,6 +233,12 @@ export const commandSchema = z.discriminatedUnion("type", [
     entryIds: z.array(id),
   }),
   z.object({
+    type: z.literal("reorderParts"),
+    expectedRevision: z.number().int().nonnegative(),
+    entryId: id,
+    partIds: z.array(id),
+  }),
+  z.object({
     type: z.literal("reorderRunSheet"),
     expectedRevision: z.number().int().nonnegative(),
     itemIds: z.array(id),
@@ -260,6 +267,16 @@ export function ofKind<K extends Entity["kind"]>(
 
 export function orderedEntries(snapshot: Pick<Snapshot, "entities">) {
   return ofKind(snapshot, "entry").sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+}
+
+export function orderedParts(snapshot: Pick<Snapshot, "entities">, entryId: string) {
+  const parts = ofKind(snapshot, "part").filter((part) => part.entryId === entryId);
+  const entry = ofKind(snapshot, "entry").find((item) => item.id === entryId);
+  const positions = new Map((entry?.partOrder ?? []).map((id, index) => [id, index]));
+  const unlisted = entry?.partOrder?.length ?? 0;
+  return parts.sort(
+    (a, b) => (positions.get(a.id) ?? unlisted) - (positions.get(b.id) ?? unlisted),
+  );
 }
 
 export function orderedRunSheetItems(snapshot: Snapshot) {
@@ -317,11 +334,16 @@ export function applyCommand(snapshot: Snapshot, command: Command): Snapshot {
     }
     entities = entities.filter((entity) => entity.id !== command.entity.id);
     entities.push(
-      existing?.kind === "entry" &&
-        command.entity.kind === "entry" &&
-        command.entity.mediaUrls === undefined &&
-        existing.mediaUrls !== undefined
-        ? { ...command.entity, mediaUrls: existing.mediaUrls }
+      existing?.kind === "entry" && command.entity.kind === "entry"
+        ? {
+            ...command.entity,
+            ...(command.entity.mediaUrls === undefined && existing.mediaUrls !== undefined
+              ? { mediaUrls: existing.mediaUrls }
+              : {}),
+            ...(command.entity.partOrder === undefined && existing.partOrder !== undefined
+              ? { partOrder: existing.partOrder }
+              : {}),
+          }
         : command.entity,
     );
   } else if (command.type === "delete") {
@@ -343,6 +365,13 @@ export function applyCommand(snapshot: Snapshot, command: Command): Snapshot {
         return true;
       })
       .map((entity) => {
+        if (
+          entity.kind === "entry" &&
+          target.kind === "part" &&
+          entity.partOrder?.includes(target.id)
+        ) {
+          return { ...entity, partOrder: entity.partOrder.filter((id) => id !== target.id) };
+        }
         if (entity.kind === "entry" && entity.floorplanId && removed.has(entity.floorplanId)) {
           return { ...entity, floorplanId: null };
         }
@@ -375,6 +404,22 @@ export function applyCommand(snapshot: Snapshot, command: Command): Snapshot {
     }
     entities = entities.map((entity) =>
       entity.kind === "entry" ? { ...entity, order: command.entryIds.indexOf(entity.id) } : entity,
+    );
+  } else if (command.type === "reorderParts") {
+    const entry = ofKind(snapshot, "entry").find((item) => item.id === command.entryId);
+    const parts = ofKind(snapshot, "part").filter((part) => part.entryId === command.entryId);
+    if (
+      !entry ||
+      command.partIds.length !== parts.length ||
+      new Set(command.partIds).size !== parts.length ||
+      parts.some((part) => !command.partIds.includes(part.id))
+    ) {
+      throw new DomainError("Reordering must include every part of the piece exactly once.");
+    }
+    entities = entities.map((entity) =>
+      entity.id === entry.id && entity.kind === "entry"
+        ? { ...entity, partOrder: command.partIds }
+        : entity,
     );
   } else if (command.type === "reorderRunSheet") {
     const items = ofKind(snapshot, "runSheetItem");

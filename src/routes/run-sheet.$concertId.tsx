@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, ChevronLeft, ChevronRight, LayoutGrid, ListMusic } from "lucide-react";
 import { z } from "zod";
-import { ofKind, orderedEntries, type ReadOnlyConcert } from "../../shared/model";
+import { ofKind, orderedEntries, orderedParts, type ReadOnlyConcert } from "../../shared/model";
 import { formatUiDate } from "../../shared/dates";
 import { RunSheetPageContent } from "../components/run-sheet";
 import { PandaLoading } from "../components/panda-loading";
@@ -185,7 +185,6 @@ export function SharedSetlist({
 }) {
   const { t } = useLanguage();
   const entries = orderedEntries(data);
-  const parts = ofKind(data, "part");
   const players = ofKind(data, "player");
   const assignments = ofKind(data, "assignment");
   const plans = ofKind(data, "floorplan");
@@ -233,7 +232,7 @@ export function SharedSetlist({
       </div>
       <ol className="space-y-2">
         {entries.map((entry, index) => {
-          const entryParts = parts.filter((part) => part.entryId === entry.id);
+          const entryParts = orderedParts(data, entry.id);
           return (
             <li key={entry.id} className="piece-card space-y-2 rounded-xl border bg-card p-3">
               <div className="flex items-baseline justify-between gap-2">

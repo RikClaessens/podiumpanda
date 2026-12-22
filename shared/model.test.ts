@@ -7,12 +7,75 @@ import {
   groupEditSchema,
   groupSchema,
   ofKind,
+  orderedParts,
   snapshotSchema,
   type Entity,
 } from "./model";
 import { fixture } from "./test-fixtures";
 
 describe("concert editing", () => {
+  it("reorders a piece's parts without changing assignments, and appends unlisted parts", () => {
+    const snapshot = fixture();
+    const [entry] = ofKind(snapshot, "entry");
+    const [first, second] = ofKind(snapshot, "part");
+    const [player] = ofKind(snapshot, "player");
+    const assignment: Entity = {
+      kind: "assignment",
+      id: randomUUID(),
+      partId: first.id,
+      playerId: player.id,
+    };
+    snapshot.entities.push(assignment);
+    expect(orderedParts(snapshot, entry.id).map((part) => part.id)).toEqual([first.id, second.id]);
+    const reordered = applyCommand(
+      snapshot,
+      commandSchema.parse({
+        type: "reorderParts",
+        expectedRevision: 0,
+        entryId: entry.id,
+        partIds: [second.id, first.id],
+      }),
+    );
+    expect(orderedParts(reordered, entry.id).map((part) => part.id)).toEqual([second.id, first.id]);
+    expect(reordered.entities).toContainEqual(assignment);
+    const third = { ...first, id: randomUUID(), name: "Violin 3" };
+    const added = applyCommand(reordered, {
+      type: "put",
+      expectedRevision: 1,
+      entity: third,
+    });
+    expect(orderedParts(added, entry.id).map((part) => part.id)).toEqual([
+      second.id,
+      first.id,
+      third.id,
+    ]);
+    const edited = applyCommand(added, {
+      type: "put",
+      expectedRevision: 2,
+      entity: { ...entry, title: "New title" },
+    });
+    expect(orderedParts(edited, entry.id).map((part) => part.id)).toEqual([
+      second.id,
+      first.id,
+      third.id,
+    ]);
+    const deleted = applyCommand(edited, { type: "delete", expectedRevision: 3, id: second.id });
+    expect(ofKind(deleted, "entry")[0].partOrder).toEqual([first.id]);
+  });
+
+  it("rejects incomplete, duplicate, foreign and stale part reorder requests", () => {
+    const snapshot = fixture();
+    const [entry] = ofKind(snapshot, "entry");
+    const [first, second] = ofKind(snapshot, "part");
+    const reorder = (partIds: string[], entryId = entry.id, expectedRevision = 0) =>
+      applyCommand(snapshot, { type: "reorderParts", expectedRevision, entryId, partIds });
+    expect(() => reorder([first.id])).toThrow("every part");
+    expect(() => reorder([first.id, first.id])).toThrow("every part");
+    expect(() => reorder([first.id, randomUUID()])).toThrow("every part");
+    expect(() => reorder([], randomUUID())).toThrow("every part");
+    expect(() => reorder([first.id, second.id], entry.id, 1)).toThrow("changed");
+  });
+
   it("defaults older groups to the people icon and validates icon choices", () => {
     const group = { id: randomUUID(), name: "Orchestra", revision: 0, players: [], concertIds: [] };
     expect(groupSchema.parse(group).icon).toBe("users");

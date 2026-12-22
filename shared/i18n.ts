@@ -637,6 +637,11 @@ export const dutch = {
     "Maak je setlist en voeg voor elk stuk de benodigde partijen toe.",
   "Move {name} up": "{name} omhoog verplaatsen",
   "Move {name} down": "{name} omlaag verplaatsen",
+  "Move part {name} up": "Partij {name} omhoog verplaatsen",
+  "Move part {name} down": "Partij {name} omlaag verplaatsen",
+  "Reordering must include every part of the piece exactly once.":
+    "Opnieuw ordenen moet elke partij van het stuk precies één keer bevatten.",
+  "Reordered parts": "Partijen opnieuw geordend",
   Title: "Titel",
   "Duration (minutes)": "Duur (minuten)",
   Notes: "Notities",

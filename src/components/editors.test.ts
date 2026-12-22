@@ -4,10 +4,28 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ofKind } from "../../shared/model";
 import { fixture } from "../../shared/test-fixtures";
-import { Setlist } from "./editors";
+import { Allocation, Preferences, Setlist } from "./editors";
 import { FloatingPlayerProvider } from "./media-player";
 
 describe("setlist part assignments", () => {
+  it("uses the saved part order in the setlist, preferences, and assignments", () => {
+    const snapshot = fixture();
+    const [entry] = ofKind(snapshot, "entry");
+    const [first, second] = ofKind(snapshot, "part");
+    entry.partOrder = [second.id, first.id];
+    for (const component of [Setlist, Preferences, Allocation]) {
+      const markup = renderToStaticMarkup(
+        createElement(component, {
+          snapshot,
+          busy: false,
+          onEdit: async () => true,
+          selectedPlayer: "",
+        }),
+      );
+      expect(markup.indexOf("Violin 2")).toBeLessThan(markup.indexOf("Violin 1"));
+    }
+  });
+
   it("shows all music links in the editable setlist", () => {
     const snapshot = fixture();
     const entry = ofKind(snapshot, "entry")[0];

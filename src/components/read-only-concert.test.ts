@@ -10,6 +10,29 @@ import { SharedSetlist } from "../routes/run-sheet.$concertId";
 describe("read-only setlist", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it("uses the saved part order in the shared setlist", () => {
+    const snapshot = fixture();
+    const entry = snapshot.entities.find((entity) => entity.kind === "entry")!;
+    const parts = snapshot.entities.filter((entity) => entity.kind === "part");
+    if (entry.kind !== "entry") throw new Error("Missing entry");
+    entry.partOrder = [parts[1].id, parts[0].id];
+    const data = readOnlyConcertSchema.parse({
+      title: snapshot.concert.title,
+      date: "",
+      items: [],
+      concert: snapshot.concert,
+      entities: snapshot.entities,
+    });
+    const markup = renderToStaticMarkup(
+      createElement(SharedSetlist, {
+        data,
+        concertId: snapshot.concert.id,
+        sharingKey: "test-key",
+      }),
+    );
+    expect(markup.indexOf("Violin 2")).toBeLessThan(markup.indexOf("Violin 1"));
+  });
+
   it("uses the saved player selection to highlight only their assignments", () => {
     const snapshot = fixture();
     const [alex, sam] = snapshot.entities.filter((entity) => entity.kind === "player");

@@ -584,6 +584,38 @@ describe("DynamoDB concert storage", () => {
       ],
     });
   });
+  it("persists a part reorder with revision checking and undo history", async () => {
+    const snapshot = fixture();
+    const entry = snapshot.entities.find((entity) => entity.kind === "entry")!;
+    const parts = snapshot.entities.filter((entity) => entity.kind === "part");
+    const partIds = [parts[1].id, parts[0].id];
+    const metadata = { ...snapshot.concert, tokenHash: tokenHash("secret") };
+    const responses = [{ Item: metadata }, { Items: snapshot.entities }, { Item: metadata }, {}];
+    const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: "eu-west-1" }));
+    const send = vi
+      .spyOn(client, "send")
+      .mockImplementation(() => Promise.resolve(responses.shift()));
+    await new ConcertStore("Concerts", client).edit(snapshot.concert.id, "secret", {
+      type: "reorderParts",
+      expectedRevision: 0,
+      entryId: entry.id,
+      partIds,
+    });
+    expect(send.mock.calls[3][0].input).toMatchObject({
+      TransactItems: [
+        { Update: { ConditionExpression: "revision = :expected" } },
+        { Put: { Item: { SK: `DOC#${entry.id}`, partOrder: partIds } } },
+        {
+          Put: {
+            Item: {
+              description: "Reordered parts",
+              undo: { before: [entry], after: [{ ...entry, partOrder: partIds }] },
+            },
+          },
+        },
+      ],
+    });
+  });
   it("restores a deleted piece, its parts and allocations with undo", async () => {
     const original = fixture();
     const entry = original.entities[2];

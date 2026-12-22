@@ -8,7 +8,7 @@
 
 Create a group, add your players and organize multiple concerts in one place. Share a link with your ensemble—no accounts needed.
 
-- **Setlists:** plan the music for each concert, including parts and links to recordings.
+- **Setlists:** plan the music for each concert, including reorderable parts and links to recordings.
 - **Preferences and assignments:** collect players' preferences and decide who plays each part.
 - **Stage plans:** arrange chairs, stands and instruments on editable floorplans, and export them as images.
 - **Run sheets:** plan a concert with dated, movable sections, automatically time-ordered items and practical details; share a separate read-only, mobile-friendly and printable view. Older sections without a date remain available to edit.
